@@ -2,202 +2,170 @@
 import React from "react";
 import { Clock, Zap } from "lucide-react";
 
-export default function MiningCard({
+const MiningCard = ({
   isMining = false,
   points = 0,
   timeLeft = "Not started",
-  onStart
-}) {
+  onStart,
+  buttonDisabled = false,
+  buttonLabel,
+  statusMessage
+}) => {
   return (
-    <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-lg">
+    <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-slate-900 to-[#071426] p-5 shadow-lg shadow-emerald-950/20">
 
       <style>{`
         @keyframes hammerStrike {
-          0%, 15% { transform: rotate(-45deg) translateY(-15px); }
-          35%, 45% { transform: rotate(25deg) translateY(8px); }
-          60%, 100% { transform: rotate(-45deg) translateY(-15px); }
+          0%, 100% { transform: rotate(-35deg) translateY(-8px); }
+          45% { transform: rotate(25deg) translateY(12px); }
+          55% { transform: rotate(25deg) translateY(12px); }
         }
 
         @keyframes rockShake {
-          0%, 30%, 100% { transform: translateX(0) rotate(0); }
-          35% { transform: translateX(-5px) rotate(-5deg); }
-          40% { transform: translateX(5px) rotate(5deg); }
-          45% { transform: translateX(-3px); }
-          50% { transform: translateX(0); }
+          0%, 100% { transform: translateX(0); }
+          45%, 55% { transform: translateX(4px) rotate(2deg); }
         }
 
         @keyframes coinBurst {
-          0% {
-            opacity: 0;
-            transform: translate(0, 0) scale(.3) rotate(0);
-          }
-          15% { opacity: 1; }
-          100% {
-            opacity: 0;
-            transform: translate(var(--x), var(--y)) scale(1.1) rotate(360deg);
-          }
+          0% { opacity: 0; transform: translate(0, 0) scale(.3); }
+          20% { opacity: 1; }
+          100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.1); }
         }
 
         @keyframes impactFlash {
-          0%, 30%, 100% { opacity: 0; transform: scale(.3); }
-          35% { opacity: 1; transform: scale(1.5); }
-          50% { opacity: 0; transform: scale(2); }
+          0%, 100% { opacity: 0; transform: scale(.4); }
+          45%, 55% { opacity: .9; transform: scale(1.3); }
         }
 
         @keyframes spark {
-          0%, 30%, 100% { opacity: 0; transform: scale(0); }
-          35% { opacity: 1; transform: scale(1.5); }
-          55% { opacity: 0; transform: scale(0); }
+          0%, 100% { opacity: 0; transform: scale(.3); }
+          50% { opacity: 1; transform: scale(1); }
         }
 
         .hammer-animation {
-          animation: hammerStrike .9s ease-in-out infinite;
-          transform-origin: 85% 85%;
+          animation: hammerStrike .8s ease-in-out infinite;
+          transform-origin: 80% 85%;
         }
 
         .rock-animation {
-          animation: rockShake .9s ease-in-out infinite;
+          animation: rockShake .8s ease-in-out infinite;
         }
 
-        .coin {
-          position: absolute;
-          left: 50%;
-          top: 65%;
-          opacity: 0;
-          font-size: 23px;
-          animation: coinBurst 1s ease-out infinite;
+        .coin-animation {
+          animation: coinBurst 1.1s ease-out infinite;
         }
 
-        .impact-flash {
-          animation: impactFlash .9s ease-out infinite;
+        .impact-animation {
+          animation: impactFlash .8s ease-out infinite;
         }
 
-        .mining-spark {
-          animation: spark .9s ease-out infinite;
+        .spark-animation {
+          animation: spark .8s ease-in-out infinite;
         }
+
+        .mining-scene {
+          position: relative;
+          height: 190px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .coin-one { --x: -65px; --y: -65px; }
+        .coin-two { --x: 65px; --y: -75px; animation-delay: .15s; }
+        .coin-three { --x: -85px; --y: -15px; animation-delay: .3s; }
+        .coin-four { --x: 85px; --y: -25px; animation-delay: .45s; }
+        .coin-five { --x: 0px; --y: -95px; animation-delay: .2s; }
       `}</style>
 
-      <div className="flex items-center gap-3">
-        <div className="rounded-xl bg-emerald-500/10 p-3">
-          <Zap className="h-6 w-6 text-emerald-400" />
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-slate-400">
+            Your EPT Balance
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <Zap size={22} className="text-emerald-400" />
+            <span className="text-2xl font-bold text-white">
+              {Number(points).toLocaleString()} EPT
+            </span>
+          </div>
         </div>
 
-        <div>
-          <h2 className="text-lg font-bold text-white">EPT Mining</h2>
-          <p className="text-sm text-slate-400">
-            Earn Plaza Token
-          </p>
-        </div>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+          isMining
+            ? "bg-emerald-500/15 text-emerald-400"
+            : "bg-slate-700 text-slate-300"
+        }`}>
+          {isMining ? "Mining Active" : "EPT Miner"}
+        </span>
       </div>
 
-      {/* Mining Animation */}
-      {isMining && (
-        <div className="relative my-5 h-64 overflow-hidden rounded-xl border border-slate-700 bg-gradient-to-b from-slate-800 to-[#050B18]">
+      <div className="mining-scene">
+        {isMining && (
+          <>
+            <div className="impact-animation absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-yellow-400/30 blur-xl" />
 
-          <div className="absolute left-0 right-0 top-4 text-center">
-            <span className="text-xs font-semibold uppercase tracking-[3px] text-emerald-400">
-              EPT Mining Active
-            </span>
-          </div>
+            <span className="coin-animation coin-one absolute left-1/2 top-1/2 text-2xl">🪙</span>
+            <span className="coin-animation coin-two absolute left-1/2 top-1/2 text-2xl">🪙</span>
+            <span className="coin-animation coin-three absolute left-1/2 top-1/2 text-xl">🪙</span>
+            <span className="coin-animation coin-four absolute left-1/2 top-1/2 text-xl">🪙</span>
+            <span className="coin-animation coin-five absolute left-1/2 top-1/2 text-2xl">🪙</span>
 
-          {/* Hammer */}
-          <div className="hammer-animation absolute left-[42%] top-[24%] z-20">
-            <div className="relative flex flex-col items-center">
+            <span className="spark-animation absolute left-[30%] top-[35%] text-yellow-300">✦</span>
+            <span className="spark-animation absolute right-[30%] top-[30%] text-yellow-300" style={{ animationDelay: ".2s" }}>✦</span>
+            <span className="spark-animation absolute right-[35%] bottom-[25%] text-emerald-300" style={{ animationDelay: ".4s" }}>✧</span>
+          </>
+        )}
 
-              {/* Hammer head */}
-              <div className="relative flex h-12 w-24 items-center justify-center rounded-lg border-2 border-slate-400 bg-gradient-to-b from-slate-300 via-slate-500 to-slate-800 shadow-xl">
-                <span className="font-black tracking-widest text-emerald-300 drop-shadow-lg">
-                  EPT
-                </span>
-              </div>
-
-              {/* Hammer handle */}
-              <div className="-mt-1 h-24 w-5 rounded-b-lg border border-amber-950 bg-gradient-to-r from-amber-950 via-amber-500 to-amber-900 shadow-lg" />
-            </div>
-          </div>
-
-          {/* Rock */}
-          <div className="rock-animation absolute bottom-7 left-1/2 z-10 -translate-x-1/2 text-6xl">
-            🪨
-          </div>
-
-          {/* Impact flash */}
-          <div className="impact-flash absolute bottom-[65px] left-1/2 z-20 h-8 w-8 -translate-x-1/2 rounded-full bg-yellow-300 blur-md" />
-
-          {/* Sparks */}
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="mining-spark absolute bottom-24 z-20 h-2 w-2 rounded-full bg-yellow-300"
-              style={{
-                left: `${38 + i * 8}%`,
-                animationDelay: `${i * 0.08}s`
-              }}
-            />
-          ))}
-
-          {/* Flying coins */}
-          {[
-            { x: "-65px", y: "-95px" },
-            { x: "65px", y: "-110px" },
-            { x: "-100px", y: "-35px" },
-            { x: "100px", y: "-45px" },
-            { x: "-35px", y: "-125px" },
-            { x: "35px", y: "-85px" }
-          ].map((coin, i) => (
-            <span
-              key={i}
-              className="coin"
-              style={{
-                "--x": coin.x,
-                "--y": coin.y,
-                animationDelay: `${i * 0.12}s`
-              }}
-            >
-              🪙
-            </span>
-          ))}
-
-          <div className="absolute bottom-2 left-0 right-0 text-center">
-            <span className="text-xs font-semibold text-emerald-300">
-              Mining EPT...
-            </span>
-          </div>
-        </div>
-      )}
-
-      <div className="my-6 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-slate-800 p-4">
-          <p className="text-xs text-slate-400">Total Points</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-400">
-            {Number(points).toLocaleString()}
-          </p>
+        <div className={`rock-animation absolute bottom-5 text-7xl ${isMining ? "" : "opacity-80"}`}>
+          🪨
         </div>
 
-        <div className="rounded-xl bg-slate-800 p-4">
-          <p className="text-xs text-slate-400">Time Remaining</p>
-          <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-white">
+        {isMining && (
+          <div className="hammer-animation absolute right-[32%] top-5 z-10 text-6xl">
+            🔨
+          </div>
+        )}
+
+        {!isMining && (
+          <div className="absolute top-4 text-sm text-slate-400">
+            🪨 Ready for mining
+          </div>
+        )}
+      </div>
+
+      <div className="mb-4 rounded-xl border border-slate-700 bg-slate-950/60 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2 text-sm text-slate-400">
             <Clock size={16} />
+            {isMining ? "Session ends in" : "Mining timer"}
+          </span>
+
+          <span className="font-bold tabular-nums text-emerald-400">
             {timeLeft}
-          </p>
+          </span>
         </div>
+
+        <p className="mt-2 text-xs text-slate-400">
+          {statusMessage || (isMining
+            ? "Your mining session is active."
+            : "Start a session to begin earning EPT points.")}
+        </p>
       </div>
 
       <button
-        type="button"
         onClick={onStart}
-        disabled={isMining}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
+        disabled={isMining || buttonDisabled}
+        className="w-full rounded-xl bg-emerald-500 px-5 py-3 font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Zap size={18} />
-        {isMining ? "Mining in Progress" : "Start Mining"}
+        {buttonLabel || (isMining ? "Mining in Progress" : "Start Mining")}
       </button>
 
       <p className="mt-3 text-center text-xs text-slate-500">
-        {isMining
-          ? "Your mining session is active."
-          : "Start a session to begin earning EPT points."}
+        Earn 1 EPT every 20 seconds · Maximum 900 EPT per session
       </p>
     </div>
   );
-}
+};
+
+export default MiningCard;

@@ -1279,6 +1279,313 @@ app.post('/api/admin/withdrawals/:id/action', verifyToken, verifyAdmin, async (r
   }
 });
 
+
+
+// --- EPT MINING SYSTEM ---
+
+const MINING_INTERVAL_SECONDS = 20;
+const MINING_DURATION_HOURS = 5;
+const MINING_COOLDOWN_HOURS = 3;
+const MAX_SESSION_EPT = 900;
+
+// Credit rewards using database time and locked database records.
+
+async function settleMiningSession(connection, userId) {
+  const [[clock]] = await connection.query(
+    'SELECT UNIX_TIMESTAMP(NOW()) AS now_ts'
+  );
+
+  const now = Number(clock.now_ts);
+
+  const [rows] = await connection.query(
+    `SELECT id, status,
+            UNIX_TIMESTAMP(started_at) AS started_ts,
+            UNIX_TIMESTAMP(ends_at) AS ends_ts,
+            UNIX_TIMESTAMP(cooldown_ends_at) AS cooldown_ts,
+            UNIX_TIMESTAMP(last_rewarded_at) AS last_rewarded_ts
+     FROM mining_sessions
+     WHERE user_id = ?
+     ORDER BY id DESC
+     LIMIT 1 FOR UPDATE`,
+    [userId]
+  );
+
+  const session = rows[0] || null;
+
+  if (session && session.status === 'active') {
+    const earningUntil = Math.min(now, Number(session.ends_ts));
+    const rewardFrom = Math.max(
+      Number(session.started_ts),
+      Number(session.last_rewarded_ts)
+    );
+
+    const elapsed = Math.max(0, earningUntil - rewardFrom);
+
+    const [creditedRows] = await connection.query(
+      `SELECT COALESCE(SUM(amount), 0) AS credited
+       FROM ept_transactions
+       WHERE user_id = ?
+       AND description = ?`,
+      [userId, `Mining session #${session.id}`]
+    );
+
+    const alreadyCredited = Number(creditedRows[0].credited);
+
+    const remainingReward = Math.max(
+      0,
+      MAX_SESSION_EPT - alreadyCredited
+    );
+
+    const earned = Math.min(
+      remainingReward,
+      Math.floor(elapsed / MINING_INTERVAL_SECONDS)
+    );
+
+    if (earned > 0) {
+      await connection.query(
+        'UPDATE users SET ept_balance = ept_balance + ? WHERE id = ?',
+        [earned, userId]
+      );
+
+      await connection.query(
+        `INSERT INTO ept_transactions
+         (user_id, amount, type, description)
+         VALUES (?, ?, 'mining', ?)`,
+        [userId, earned, `Mining session #${session.id}`]
+      );
+
+      await connection.query(
+        `UPDATE mining_sessions
+         SET last_rewarded_at = DATE_ADD(
+           last_rewarded_at, INTERVAL ? SECOND
+         )
+         WHERE id = ?`,
+        [earned * MINING_INTERVAL_SECONDS, session.id]
+      );
+    }
+
+    if (now >= Number(session.ends_ts)) {
+      await connection.query(
+        `UPDATE mining_sessions
+         SET status = 'completed'
+         WHERE id = ?`,
+        [session.id]
+      );
+
+      session.status = 'completed';
+    }
+  }
+
+  return { session, now };
+}
+
+// GET MINING STATUS AND CREDIT EARNED REWARDS
+app.get('/api/mining/status', verifyToken, async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    // Lock the user row to prevent simultaneous reward processing.
+    const [users] = await connection.query(
+      'SELECT id, ept_balance FROM users WHERE id = ? FOR UPDATE',
+      [req.user.id]
+    );
+
+    if (!users.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    const { session, now } = await settleMiningSession(
+      connection,
+      req.user.id
+    );
+
+    const [balances] = await connection.query(
+      'SELECT ept_balance FROM users WHERE id = ?',
+      [req.user.id]
+    );
+
+    const [statsRows] = await connection.query(
+      `SELECT COUNT(*) AS sessions,
+              COALESCE(
+                SUM(TIMESTAMPDIFF(
+                  SECOND, started_at, LEAST(NOW(), ends_at)
+                )), 0
+              ) AS total_time_seconds
+       FROM mining_sessions
+       WHERE user_id = ?`,
+      [req.user.id]
+    );
+
+    let status = 'ready';
+    let remainingSeconds = 0;
+    let sessionPoints = 0;
+
+    if (session) {
+      const [rewardRows] = await connection.query(
+        `SELECT COALESCE(SUM(amount), 0) AS points
+         FROM ept_transactions
+         WHERE user_id = ?
+         AND description = ?`,
+        [req.user.id, `Mining session #${session.id}`]
+      );
+
+      sessionPoints = Number(rewardRows[0].points);
+
+      if (session.status === 'active') {
+        status = 'active';
+        remainingSeconds = Math.max(
+          0,
+          Number(session.ends_ts) - now
+        );
+      } else if (now < Number(session.cooldown_ts)) {
+        status = 'cooldown';
+        remainingSeconds = Number(session.cooldown_ts) - now;
+      }
+    }
+
+    await connection.commit();
+
+    return res.json({
+      success: true,
+      status,
+      eptBalance: Number(balances[0].ept_balance),
+      sessionPoints,
+      sessions: Number(statsRows[0].sessions),
+      totalTimeSeconds: Number(statsRows[0].total_time_seconds),
+      remainingSeconds,
+      sessionId: session?.id || null
+    });
+  } catch (err) {
+    await connection.rollback();
+    console.error('Mining status error:', err);
+    return res.status(500).json({
+      error: 'Unable to load mining status.'
+    });
+  } finally {
+    connection.release();
+  }
+});
+
+// START A NEW MINING SESSION
+app.post('/api/mining/start', verifyToken, async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    // Serializes simultaneous start requests for the same user.
+    const [users] = await connection.query(
+      'SELECT id FROM users WHERE id = ? FOR UPDATE',
+      [req.user.id]
+    );
+
+    if (!users.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    // Settle any rewards from the previous session first.
+    const { session, now } = await settleMiningSession(
+      connection,
+      req.user.id
+    );
+
+    if (session && session.status === 'active') {
+      await connection.rollback();
+      return res.status(400).json({
+        error: 'Your mining session is already active.'
+      });
+    }
+
+    if (session && now < Number(session.cooldown_ts)) {
+      await connection.rollback();
+      return res.status(400).json({
+        error: 'Your mining energy is recharging. Please wait.'
+      });
+    }
+
+    await connection.query(
+      `INSERT INTO mining_sessions
+       (user_id, started_at, ends_at, cooldown_ends_at,
+        status, last_rewarded_at)
+       VALUES (
+         ?, NOW(),
+         DATE_ADD(NOW(), INTERVAL 5 HOUR),
+         DATE_ADD(NOW(), INTERVAL 8 HOUR),
+         'active', NOW()
+       )`,
+      [req.user.id]
+    );
+
+    const [newRows] = await connection.query(
+      `SELECT id,
+              UNIX_TIMESTAMP(started_at) AS started_ts,
+              UNIX_TIMESTAMP(ends_at) AS ends_ts
+       FROM mining_sessions
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT 1`,
+      [req.user.id]
+    );
+
+    await connection.commit();
+
+    return res.status(201).json({
+      success: true,
+      message: 'Mining session started!',
+      session: newRows[0]
+    });
+  } catch (err) {
+    await connection.rollback();
+    console.error('Start mining error:', err);
+    return res.status(500).json({
+      error: 'Unable to start mining session.'
+    });
+  } finally {
+    connection.release();
+  }
+});
+
+// GET MINING HISTORY
+app.get('/api/mining/history', verifyToken, async (req, res) => {
+  try {
+    const [history] = await db.query(
+      `SELECT
+         s.id,
+         s.started_at,
+         s.ends_at,
+         s.cooldown_ends_at,
+         s.status,
+         COALESCE(
+           (SELECT SUM(e.amount)
+            FROM ept_transactions e
+            WHERE e.user_id = s.user_id
+            AND e.description = CONCAT('Mining session #', s.id)),
+           0
+         ) AS points_earned
+       FROM mining_sessions s
+       WHERE s.user_id = ?
+       ORDER BY s.id DESC
+       LIMIT 30`,
+      [req.user.id]
+    );
+
+    return res.json({
+      success: true,
+      history
+    });
+  } catch (err) {
+    console.error('Mining history error:', err);
+    return res.status(500).json({
+      error: 'Unable to load mining history.'
+    });
+  }
+});
+
+
 // --- SERVE FRONTEND IN PRODUCTION ---
 
 app.use(express.static(path.join(__dirname, 'dist')));
