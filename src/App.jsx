@@ -363,6 +363,28 @@ export default function App() {
     showToast('Profile updated successfully!');
   };
 
+  const handleMiningConversionSuccess = (data) => {
+  const newBalance = Number(data.mainBalance) || 0;
+
+  setBalance(newBalance);
+
+  setUser((previousUser) => ({
+    ...previousUser,
+    balance: newBalance
+  }));
+
+  const userId = user?.id || user?.user_id;
+
+  if (userId) {
+    fetchTransactions(userId);
+  }
+
+  showToast(
+    'EPT converted successfully. Your wallet has been updated!',
+    'success'
+  );
+};
+
   const filteredTasks = selectedCategory === 'all'
     ? tasks
     : tasks.filter(
