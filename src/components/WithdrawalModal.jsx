@@ -6,7 +6,15 @@ import {
   Wallet,
   ArrowRight,
   ArrowLeft,
-  ShieldCheck
+  ShieldCheck,
+  Building2,
+  CreditCard,
+  Bitcoin,
+  Gift,
+  CheckCircle2,
+  Clock,
+  Users,
+  Sparkles
 } from 'lucide-react';
 import { API_BASE } from './config';
 
@@ -40,27 +48,27 @@ const NIGERIAN_BANKS = [
 ];
 
 const PAYOUT_METHODS = [
-  { id: 'Bank Transfer', label: 'Bank Transfer' },
-  { id: 'PayPal', label: 'PayPal' },
-  { id: 'USDT (Crypto)', label: 'USDT (Crypto - TRC20/ERC20)' },
-  { id: 'Gift Card', label: 'Gift Card (Amazon / Google Play)' }
+  { id: 'Bank Transfer', label: 'Bank Transfer', icon: Building2, detail: 'Nigerian bank account' },
+  { id: 'PayPal', label: 'PayPal', icon: CreditCard, detail: 'PayPal email address' },
+  { id: 'USDT (Crypto)', label: 'USDT', icon: Bitcoin, detail: 'TRC20 / ERC20 wallet' },
+  { id: 'Gift Card', label: 'Gift Card', icon: Gift, detail: 'Amazon / Google Play' }
 ];
 
 const MIN_WITHDRAWAL = 10;
 const REQUIRED_REFERRALS = 3;
 
-export default function WithdrawalModal({
+const WithdrawalModal = ({
   isOpen = true,
   onClose = () => {},
   user,
   balance = 0,
   onWithdrawSuccess,
   standalone = false
-}) {
+}) => {
   const [payoutMethod, setPayoutMethod] = useState('Bank Transfer');
   const [accountName, setAccountName] = useState('');
   const [accountNo, setAccountNo] = useState('');
-  const [bankName, setBankName] = useState(NIGERIAN_BANKS[0]);
+  const [bankName, setBankName] = useState('');
   const [destinationDetail, setDestinationDetail] = useState('');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
@@ -70,78 +78,68 @@ export default function WithdrawalModal({
 
   const pageIsActive = standalone || isOpen;
 
-useEffect(() => {
-  if (!pageIsActive) return;
+  useEffect(() => {
+    if (!pageIsActive) return;
 
-  let cancelled = false;
+    let cancelled = false;
 
-  const fetchLiveReferralCount = async () => {
-    setIsLoadingReferrals(true);
-    setError('');
+    const fetchReferrals = async () => {
+      setIsLoadingReferrals(true);
 
-    try {
-      const token = localStorage.getItem('token');
+      try {
+        const response = await fetch(`${API_BASE}/api/user/referrals`, {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem('token')}`
+          }
+        });
 
-      if (!token) {
-        throw new Error('Please log in to continue.');
-      }
+        const data = await response.json();
 
-      const res = await fetch(`${API_BASE}/api/user/referrals`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`
+        if (!cancelled && response.ok) {
+          setUserReferrals(Number(data.totalReferrals) || 0);
         }
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          data.error || data.message || 'Unable to load your referral count.'
-        );
+      } catch (err) {
+        console.error('Failed to fetch referrals:', err);
+      } finally {
+        if (!cancelled) setIsLoadingReferrals(false);
       }
+    };
 
-      if (!cancelled) {
-        setUserReferrals(Number(data.totalReferrals) || 0);
-      }
-    } catch (err) {
-      if (!cancelled) {
-        setError(err.message || 'Unable to load referral information.');
-      }
-    } finally {
-      if (!cancelled) {
-        setIsLoadingReferrals(false);
-      }
-    }
-  };
+    fetchReferrals();
 
-  fetchLiveReferralCount();
-
-  return () => {
-    cancelled = true;
-  };
-}, [pageIsActive, user?.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [pageIsActive, user?.id]);
 
   useEffect(() => {
-    if (standalone || !isOpen) return;
+    if (!isOpen || standalone) return;
 
-    const handleKeyDown = (event) => {
+    const handleEscape = (event) => {
       if (event.key === 'Escape') onClose();
     };
 
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isOpen, standalone, onClose]);
 
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [standalone, isOpen, onClose]);
+  if (!standalone && !isOpen) return null;
 
   const numAmount = Number(amount) || 0;
   const fee = numAmount * 0.25;
   const netAmount = Math.max(0, numAmount - fee);
+  const referralProgress = Math.min(
+    100,
+    (userReferrals / REQUIRED_REFERRALS) * 100
+  );
+  const referralsRemaining = Math.max(0, REQUIRED_REFERRALS - userReferrals);
 
   const handleWithdraw = async (event) => {
     event.preventDefault();
 
     if (isProcessing) return;
+
+    setError('');
 
     if (isLoadingReferrals) {
       setError('Please wait while we check your referral count.');
@@ -156,17 +154,17 @@ useEffect(() => {
     }
 
     if (!Number.isFinite(numAmount) || numAmount < MIN_WITHDRAWAL) {
-      setError(`Minimum withdrawal amount is $${MIN_WITHDRAWAL.toFixed(2)}.`);
+      setError(`Minimum withdrawal amount is $${MIN_WITHDRAWAL}.`);
       return;
     }
 
     if (numAmount > Number(balance)) {
-      setError('Withdrawal amount exceeds your available balance.');
+      setError('Insufficient wallet balance.');
       return;
     }
 
     if (!user) {
-      setError('Please log in before requesting a withdrawal.');
+      setError('Please log in to continue.');
       return;
     }
 
@@ -174,7 +172,7 @@ useEffect(() => {
 
     if (payoutMethod === 'Bank Transfer') {
       if (!accountName.trim() || !/^\d{10}$/.test(accountNo)) {
-        setError('Enter the account name and a valid 10-digit account number.');
+        setError('Please enter a valid account name and 10-digit account number.');
         return;
       }
 
@@ -182,19 +180,18 @@ useEffect(() => {
         `Bank: ${bankName} | Acc No: ${accountNo} | Name: ${accountName.trim()}`;
     } else {
       if (!destinationDetail.trim()) {
-        setError(`Please provide your ${payoutMethod} details.`);
+        setError('Please enter your payout details.');
         return;
       }
 
       fullAccountDetails = `${payoutMethod}: ${destinationDetail.trim()}`;
     }
 
-    if (typeof onWithdrawSuccess !== 'function') {
-      setError('Withdrawal submission is not configured. Please contact support.');
+    if (!onWithdrawSuccess) {
+      setError('Withdrawal service is currently unavailable.');
       return;
     }
 
-    setError('');
     setIsProcessing(true);
 
     try {
@@ -216,116 +213,225 @@ useEffect(() => {
         onClose();
       }
     } catch (err) {
-      setError(err?.message || 'Failed to submit withdrawal request. Please try again.');
+      setError(err.message || 'Withdrawal request failed. Please try again.');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  if (!standalone && !isOpen) return null;
-
   const content = (
-    <div className="w-full max-w-xl mx-auto bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-7 text-white shadow-2xl">
-      <div className="flex justify-between items-center mb-6 gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
-            <Wallet className="w-6 h-6" />
+    <div className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-cyan-400/15 bg-[#050816] text-white shadow-2xl shadow-cyan-950/30">
+      {/* Background effects */}
+      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-cyan-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
+
+      {/* Header */}
+      <div className="relative border-b border-white/10 px-5 pb-6 pt-5 sm:px-7">
+        <div className="mb-5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {standalone && (
+              <button
+                type="button"
+                onClick={() => window.history.back()}
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
+              >
+                <ArrowLeft size={18} />
+              </button>
+            )}
+
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
+              <Wallet size={22} />
+            </div>
+
+            <div>
+              <h2 className="text-xl font-bold tracking-tight">Withdraw Funds</h2>
+              <p className="text-xs text-slate-400">Move your earnings to your account</p>
+            </div>
           </div>
 
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black">
-              Request Payout
-            </h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Available balance:{' '}
-              <span className="text-emerald-400 font-bold">
-                ${Number(balance).toFixed(2)}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        {!standalone && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close withdrawal"
-            className="text-slate-400 hover:text-white p-2 rounded-full hover:bg-slate-800 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
-      </div>
-
-      <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl text-sm text-amber-300 mb-6">
-        <p className="font-bold flex items-center gap-2 text-amber-400 mb-3">
-          <AlertCircle className="w-4 h-4" />
-          Payout Terms & Requirements
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div>
-            Minimum withdrawal:{' '}
-            <strong>${MIN_WITHDRAWAL.toFixed(2)}</strong>
-          </div>
-
-          <div>
-            Processing fee: <strong>25%</strong>
-          </div>
-
-          <div className="sm:col-span-2">
-            Required referrals:{' '}
-            <strong
-              className={
-                userReferrals >= REQUIRED_REFERRALS
-                  ? 'text-emerald-400'
-                  : 'text-rose-400'
-              }
+          {!standalone && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-400 transition hover:bg-red-500/10 hover:text-red-300"
             >
-              {isLoadingReferrals
-                ? 'Checking...'
-                : `${userReferrals} / ${REQUIRED_REFERRALS}`}
-            </strong>
+              <X size={19} />
+            </button>
+          )}
+        </div>
+
+        {/* Balance card */}
+        <div className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-[#10243d] via-[#0b1830] to-[#171333] p-5">
+          <div className="absolute -right-5 -top-8 h-32 w-32 rounded-full bg-cyan-400/10 blur-2xl" />
+          <div className="relative flex items-center justify-between">
+            <div>
+              <p className="mb-2 text-sm text-slate-400">Available wallet balance</p>
+              <h3 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+                ${Number(balance || 0).toFixed(2)}
+              </h3>
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-cyan-300">
+                <Sparkles size={13} />
+                Your available earnings
+              </p>
+            </div>
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-300">
+              <Wallet size={27} />
+            </div>
           </div>
         </div>
       </div>
 
-      <form onSubmit={handleWithdraw} className="space-y-5">
+      <form onSubmit={handleWithdraw} className="relative space-y-5 px-5 py-6 sm:px-7">
+        {/* Referral eligibility */}
+        <div className="rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="rounded-lg bg-purple-400/10 p-2 text-purple-300">
+                <Users size={17} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-white">Referral requirement</p>
+                <p className="text-xs text-slate-400">Minimum 3 referrals to withdraw</p>
+              </div>
+            </div>
+
+            <span className={`text-sm font-bold ${
+              userReferrals >= REQUIRED_REFERRALS
+                ? 'text-emerald-400'
+                : 'text-cyan-300'
+            }`}>
+              {isLoadingReferrals ? 'Checking...' : `${userReferrals}/3`}
+            </span>
+          </div>
+
+          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-purple-400 transition-all duration-500"
+              style={{ width: `${referralProgress}%` }}
+            />
+          </div>
+
+          <div className="mt-3 flex items-center gap-2 text-xs">
+            {isLoadingReferrals ? (
+              <Clock size={14} className="text-slate-400" />
+            ) : userReferrals >= REQUIRED_REFERRALS ? (
+              <CheckCircle2 size={14} className="text-emerald-400" />
+            ) : (
+              <AlertCircle size={14} className="text-amber-400" />
+            )}
+
+            <span className="text-slate-400">
+              {isLoadingReferrals
+                ? 'Checking your referral eligibility...'
+                : userReferrals >= REQUIRED_REFERRALS
+                  ? 'You have met the referral requirement.'
+                  : `${referralsRemaining} more referral${referralsRemaining === 1 ? '' : 's'} needed before withdrawing.`}
+            </span>
+          </div>
+        </div>
+
+        {/* Withdrawal amount */}
         <div>
-          <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
-            Payout Method
+          <label className="mb-2 block text-sm font-semibold text-slate-200">
+            Withdrawal amount (USD)
           </label>
 
-          <select
-            value={payoutMethod}
-            onChange={(event) => {
-              setPayoutMethod(event.target.value);
-              setError('');
-            }}
-            className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white focus:outline-none focus:border-emerald-500"
-          >
-            {PAYOUT_METHODS.map((method) => (
-              <option key={method.id} value={method.id}>
-                {method.label}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-cyan-300">
+              $
+            </span>
+            <input
+              type="number"
+              min={MIN_WITHDRAWAL}
+              step="0.01"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setError('');
+              }}
+              placeholder="Enter amount"
+              className="w-full rounded-xl border border-white/10 bg-[#101d37] py-4 pl-10 pr-4 text-lg font-semibold text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
+            />
+          </div>
+
+          <div className="mt-2 flex justify-between text-xs text-slate-500">
+            <span>Minimum: $10.00</span>
+            <button
+              type="button"
+              onClick={() => setAmount(String(Number(balance || 0).toFixed(2)))}
+              className="font-semibold text-cyan-300 hover:text-cyan-200"
+            >
+              Use available balance
+            </button>
+          </div>
         </div>
 
-        {payoutMethod === 'Bank Transfer' ? (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
-                Select Bank
-              </label>
+        {/* Payout method */}
+        <div>
+          <label className="mb-3 block text-sm font-semibold text-slate-200">
+            Select payout method
+          </label>
 
+          <div className="grid grid-cols-2 gap-3">
+            {PAYOUT_METHODS.map((method) => {
+              const Icon = method.icon;
+              const selected = payoutMethod === method.id;
+
+              return (
+                <button
+                  key={method.id}
+                  type="button"
+                  onClick={() => {
+                    setPayoutMethod(method.id);
+                    setError('');
+                  }}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                    selected
+                      ? 'border-cyan-400/60 bg-cyan-400/10 shadow-lg shadow-cyan-950/20'
+                      : 'border-white/10 bg-[#0b1429] hover:border-white/20 hover:bg-[#101d37]'
+                  }`}
+                >
+                  <div className={`rounded-lg p-2 ${
+                    selected
+                      ? 'bg-cyan-400/15 text-cyan-300'
+                      : 'bg-white/5 text-slate-400'
+                  }`}>
+                    <Icon size={19} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className={`text-sm font-semibold ${
+                      selected ? 'text-cyan-200' : 'text-slate-200'
+                    }`}>
+                      {method.label}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      {method.detail}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bank details */}
+        {payoutMethod === 'Bank Transfer' ? (
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+            <div className="mb-1 flex items-center gap-2">
+              <Building2 size={17} className="text-cyan-300" />
+              <h3 className="text-sm font-semibold text-white">Bank account details</h3>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs text-slate-400">Select bank</label>
               <select
                 value={bankName}
-                onChange={(event) => setBankName(event.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white focus:outline-none focus:border-emerald-500"
+                onChange={(e) => setBankName(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none focus:border-cyan-400/60"
               >
+                <option value="">Choose your bank</option>
                 {NIGERIAN_BANKS.map((bank) => (
-                  <option key={bank} value={bank}>
+                  <option key={bank} value={bank} className="bg-[#101d37]">
                     {bank}
                   </option>
                 ))}
@@ -333,128 +439,125 @@ useEffect(() => {
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
-                Account Number
-              </label>
-
+              <label className="mb-1.5 block text-xs text-slate-400">Account number</label>
               <input
                 type="text"
                 inputMode="numeric"
                 maxLength={10}
                 value={accountNo}
-                onChange={(event) =>
-                  setAccountNo(event.target.value.replace(/\D/g, ''))
-                }
+                onChange={(e) => setAccountNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="10-digit account number"
-                className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
               />
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
-                Account Name
-              </label>
-
+              <label className="mb-1.5 block text-xs text-slate-400">Account name</label>
               <input
                 type="text"
                 value={accountName}
-                onChange={(event) => setAccountName(event.target.value)}
-                placeholder="Full name on bank account"
-                maxLength={100}
-                className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                onChange={(e) => setAccountName(e.target.value)}
+                placeholder="Name on your bank account"
+                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
               />
             </div>
           </div>
         ) : (
-          <div>
-            <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
+          <div className="rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Wallet size={17} className="text-cyan-300" />
+              <h3 className="text-sm font-semibold text-white">
+                {payoutMethod} details
+              </h3>
+            </div>
+
+            <label className="mb-1.5 block text-xs text-slate-400">
               {payoutMethod === 'PayPal'
-                ? 'PayPal Email Address'
+                ? 'PayPal email address'
                 : payoutMethod === 'USDT (Crypto)'
-                  ? 'USDT Wallet Address (TRC20 / ERC20)'
-                  : 'Gift Card Type & Delivery Details'}
+                  ? 'USDT wallet address and network'
+                  : 'Gift card details'}
             </label>
 
-            <input
-              type="text"
+            <textarea
               value={destinationDetail}
-              onChange={(event) => setDestinationDetail(event.target.value)}
+              onChange={(e) => setDestinationDetail(e.target.value)}
+              rows={3}
               placeholder={
                 payoutMethod === 'PayPal'
-                  ? 'user@example.com'
+                  ? 'Enter your PayPal email'
                   : payoutMethod === 'USDT (Crypto)'
-                    ? 'Enter your wallet address'
-                    : 'e.g. Amazon gift card'
+                    ? 'Enter wallet address and specify TRC20 or ERC20'
+                    : 'Enter your gift card preference and details'
               }
-              className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              className="w-full resize-none rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
             />
           </div>
         )}
 
-        <div>
-          <label className="block text-xs text-slate-300 font-bold uppercase tracking-wider mb-2">
-            Withdrawal Amount (USD)
-          </label>
+        {/* Payout estimate */}
+        <div className="rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-400/10 to-[#0b1429] p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <ShieldCheck size={17} className="text-emerald-400" />
+            <h3 className="text-sm font-semibold text-white">Payout estimate</h3>
+          </div>
 
-          <input
-            type="number"
-            step="0.01"
-            min={MIN_WITHDRAWAL}
-            max={Number(balance)}
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value);
-              setError('');
-            }}
-            placeholder="10.00"
-            className="w-full bg-slate-950 border border-slate-700 p-3.5 rounded-xl text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
-          />
-
-          {numAmount > 0 && (
-            <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-sm">
-              <div className="flex justify-between text-slate-400">
-                <span>Requested amount</span>
-                <span>${numAmount.toFixed(2)}</span>
-              </div>
-
-              <div className="flex justify-between text-slate-400">
-                <span>25% fee</span>
-                <span>${fee.toFixed(2)}</span>
-              </div>
-
-              <div className="flex justify-between font-bold border-t border-slate-800 pt-2">
-                <span>Estimated payout</span>
-                <span className="text-emerald-400">
-                  ${netAmount.toFixed(2)}
-                </span>
-              </div>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between text-slate-400">
+              <span>Requested amount</span>
+              <span className="text-white">${numAmount.toFixed(2)}</span>
             </div>
-          )}
+            <div className="flex justify-between text-slate-400">
+              <span>Service fee (25%)</span>
+              <span className="text-rose-300">-${fee.toFixed(2)}</span>
+            </div>
+            <div className="my-2 border-t border-white/10" />
+            <div className="flex justify-between font-bold">
+              <span className="text-slate-200">Estimated payout</span>
+              <span className="text-lg text-emerald-300">${netAmount.toFixed(2)}</span>
+            </div>
+          </div>
         </div>
 
+        {/* Rules */}
+        <div className="rounded-xl border border-white/10 bg-[#0b1429]/80 p-3 text-xs leading-relaxed text-slate-400">
+          <p className="mb-1 font-semibold text-slate-300">Before you submit</p>
+          <p>• Minimum withdrawal: $10.</p>
+          <p>• A 25% service fee is deducted from the requested amount.</p>
+          <p>• At least 3 referrals are required.</p>
+          <p>• Withdrawal requests are subject to verification and approval.</p>
+        </div>
+
+        {/* Error */}
         {error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 text-sm"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div className="flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300">
+            <AlertCircle size={17} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
+        {/* Submit */}
         <button
           type="submit"
           disabled={isProcessing || isLoadingReferrals}
-          className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-4 rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 py-4 font-bold text-[#04130d] shadow-lg shadow-emerald-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isProcessing ? 'Submitting Request...' : 'Confirm Cashout Request'}
-          {!isProcessing && <ArrowRight className="w-4 h-4" />}
+          {isProcessing ? (
+            <>
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950" />
+              Processing request...
+            </>
+          ) : (
+            <>
+              Submit withdrawal request
+              <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+            </>
+          )}
         </button>
 
-        <p className="text-xs text-slate-500 text-center leading-relaxed">
-          <ShieldCheck className="w-4 h-4 inline mr-1 text-emerald-400" />
-          Your request is submitted for backend processing. Only the server can
-          confirm its status.
+        <p className="text-center text-[11px] text-slate-500">
+          <ShieldCheck size={12} className="mr-1 inline text-emerald-400" />
+          Your payout details are submitted securely for processing.
         </p>
       </form>
     </div>
@@ -462,47 +565,27 @@ useEffect(() => {
 
   if (standalone) {
     return (
-      <main className="min-h-screen bg-slate-950 text-white px-4 py-6 sm:px-6 sm:py-10">
-        <div className="max-w-5xl mx-auto">
-          <button
-            type="button"
-            onClick={() => {
-              window.location.hash = '';
-            }}
-            className="inline-flex items-center gap-2 text-slate-400 hover:text-emerald-400 transition mb-6"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to Dashboard
-          </button>
-
-          <div className="mb-6">
-            <p className="text-emerald-400 text-xs font-bold uppercase tracking-[0.2em]">
-              Earn Plaza Wallet
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-black mt-2">
-              Withdraw Earnings
-            </h2>
-            <p className="text-slate-400 text-sm mt-2">
-              Review your payout details before submitting your request.
-            </p>
-          </div>
-
+      <div className="min-h-screen bg-[#050816] px-3 py-8 sm:px-6">
+        <div className="mx-auto flex min-h-[80vh] max-w-3xl items-start justify-center">
           {content}
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
-      onClick={(event) =>
-        event.target === event.currentTarget && onClose()
-      }
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6"
+      onClick={onClose}
     >
-      <div className="w-full max-h-[95vh] overflow-y-auto">
+      <div
+        className="my-auto w-full max-w-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {content}
       </div>
     </div>
   );
-}
+};
+
+export default WithdrawalModal;
