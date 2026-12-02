@@ -1,6 +1,14 @@
-// src/components/ReferralCard.jsx
+
 import React, { useState, useEffect } from 'react';
-import { Copy, Check, Users, Gift } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  Users,
+  Gift,
+  ArrowUpRight,
+  Link2,
+  ShieldCheck
+} from 'lucide-react';
 import { API_BASE } from './config';
 
 export default function ReferralCard({ user }) {
@@ -13,105 +21,203 @@ export default function ReferralCard({ user }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     const fetchReferralStats = async () => {
       const token = localStorage.getItem('token');
-      if (!token) return;
+
+      if (!token) {
+        setLoading(false);
+        return;
+      }
 
       try {
         const res = await fetch(`${API_BASE}/api/user/referrals`, {
           headers: {
-            'Authorization': `Bearer ${token}`
+            Authorization: `Bearer ${token}`
           }
         });
 
         if (res.ok) {
           const data = await res.json();
-          setStats(data);
+
+          if (active) {
+            setStats((previous) => ({
+              ...previous,
+              ...data
+            }));
+          }
         }
       } catch (err) {
         console.error('Failed to load referral stats:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchReferralStats();
+
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const referralCode = stats.referralCode || user?.referral_code || '';
 
-const referralLink = referralCode
-  ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
-  : '';
+  const referralLink = referralCode
+    ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
+    : '';
 
-  const handleCopy = () => {
+  const totalReferrals = Number(stats.totalReferrals) || 0;
+  const progress = Math.min((totalReferrals / 3) * 100, 100);
+  const remaining = Math.max(3 - totalReferrals, 0);
+
+  const handleCopy = async () => {
     if (!referralLink) return;
-    navigator.clipboard.writeText(referralLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (err) {
+      console.error('Failed to copy referral link:', err);
+    }
   };
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 mt-6 shadow-xl relative overflow-hidden">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        
-        {/* Left Side: Info */}
-        <div className="space-y-1 max-w-lg">
-          <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-            <Gift className="w-4 h-4" />
-            <span>EarnPlaza Referral Program</span>
+    <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-br from-[#101b32] via-[#0b1429] to-[#11152d] p-5 shadow-xl sm:p-7">
+
+      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-emerald-500/10 blur-3xl" />
+
+      <div className="relative">
+
+        {/* Heading */}
+        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-purple-300">
+              <Gift size={16} />
+              Referral Center
+            </div>
+
+            <h2 className="text-xl font-black text-white sm:text-2xl">
+              Invite Friends. Earn More.
+            </h2>
+
+            <p className="mt-2 max-w-lg text-sm leading-6 text-slate-400">
+              Share your referral link and earn commission when invited
+              friends complete eligible tasks.
+            </p>
           </div>
-          <h2 className="text-xl font-black text-white">Invite Friends & Unlock Withdrawals</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Share your unique referral link with your network. You need at least <strong className="text-white">3 active referrals</strong> to request cash withdrawals.
+
+          <div className="flex w-fit items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-2">
+            <ShieldCheck size={15} className="text-emerald-400" />
+            <span className="text-xs font-semibold text-emerald-300">
+              Referral Rewards
+            </span>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-purple-500/15 p-3 text-purple-300">
+                  <Users size={21} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-slate-400">
+                    Total Referrals
+                  </p>
+                  <p className="mt-1 text-2xl font-black text-white">
+                    {loading ? '...' : totalReferrals}
+                  </p>
+                </div>
+              </div>
+
+              <ArrowUpRight size={19} className="text-slate-500" />
+            </div>
+
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="text-slate-400">
+                Withdrawal eligibility progress
+              </span>
+              <span className="font-bold text-emerald-400">
+                {loading ? '...' : `${Math.round(progress)}%`}
+              </span>
+            </div>
+
+            <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-700"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+
+            <p className="mt-3 text-xs text-slate-400">
+              {loading
+                ? 'Loading referral progress...'
+                : remaining === 0
+                  ? 'You have reached the 3-referral requirement.'
+                  : `You need ${remaining} more referral${remaining === 1 ? '' : 's'} to meet the withdrawal requirement.`}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="rounded-xl bg-emerald-500/15 p-3 text-emerald-300">
+                <Link2 size={21} />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-400">
+                  Your Referral Code
+                </p>
+                <p className="mt-1 text-xl font-black tracking-wider text-white">
+                  {referralCode || 'Loading...'}
+                </p>
+              </div>
+            </div>
+
+            <p className="mb-3 text-xs text-slate-400">
+              Share your personal link with friends.
+            </p>
+
+            <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-700 bg-[#070e1d] p-1.5">
+              <input
+                type="text"
+                readOnly
+                value={referralLink}
+                aria-label="Your referral link"
+                className="min-w-0 flex-1 bg-transparent px-2 text-xs text-slate-300 outline-none"
+              />
+
+              <button
+                type="button"
+                onClick={handleCopy}
+                disabled={!referralLink}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-2.5 text-xs font-black text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-5 flex flex-col gap-2 rounded-xl border border-amber-500/10 bg-amber-500/[0.05] px-4 py-3 sm:flex-row sm:items-center">
+          <Gift size={16} className="shrink-0 text-amber-400" />
+          <p className="text-xs leading-5 text-slate-300">
+            <span className="font-bold text-amber-300">
+              Withdrawal requirement:
+            </span>{' '}
+            At least 3 referrals are required before requesting a cash withdrawal.
           </p>
         </div>
 
-        {/* Right Side: Stats & Link Box */}
-        <div className="w-full md:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-          
-          {/* Referral Counter Badge */}
-          <div className="bg-slate-950 border border-slate-800 px-4 py-3 rounded-xl flex items-center gap-3">
-            <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-lg">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold text-slate-500">Your Referrals</p>
-              <p className="text-lg font-black text-white">
-                {loading ? '...' : `${stats.totalReferrals} / 3`}
-              </p>
-            </div>
-          </div>
-
-          {/* Copy Link Input Group */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1.5 focus-within:border-emerald-500/50 transition">
-            <input
-              type="text"
-              readOnly
-              value={referralLink}
-              className="bg-transparent text-xs text-slate-300 px-3 py-1 outline-none w-full md:w-56 font-mono truncate"
-            />
-            <button
-              onClick={handleCopy}
-              className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-emerald-500/10"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
-          </div>
-
-        </div>
-
       </div>
-    </div>
+    </section>
   );
 }

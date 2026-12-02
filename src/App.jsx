@@ -18,6 +18,9 @@ import ProfileModal from './components/ProfileModal';
 import ContactSupport from './components/ContactSupport';
 import BottomNavigation from './components/BottomNavigation';
 import MiningPage from './components/MiningPage';
+import DashboardOverview from './components/DashboardOverview';
+import EarningsChart from './components/EarningsChart';
+import TaskPromoBanner from './components/TaskPromoBanner';
 import {
   AlertCircle,
   CheckCircle2,
@@ -696,120 +699,155 @@ if (currentRoute === 'mining' && user) {
           onOpenRegister={() => setIsAuthOpen(true)}
         />
       ) : (
-        <>
-          <Header
-            user={user}
-            balance={balance}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onOpenWithdraw={() => setIsWithdrawOpen(true)}
-            onOpenAuth={() => setIsAuthOpen(true)}
-            onOpenDeposit={() => setIsDepositOpen(true)}
-            onOpenProfile={() => setIsProfileOpen(true)}
-            onOpenAdvertiser={() => {
+
+<>
+  <Header
+    user={user}
+    balance={balance}
+    theme={theme}
+    onToggleTheme={toggleTheme}
+    onOpenWithdraw={() => setIsWithdrawOpen(true)}
+    onOpenAuth={() => setIsAuthOpen(true)}
+    onOpenDeposit={() => setIsDepositOpen(true)}
+    onOpenProfile={() => setIsProfileOpen(true)}
+    onOpenAdvertiser={() => {
+      window.location.hash = '#advertiser';
+    }}
+    onOpenSupport={() => {
+      window.location.hash = '#support';
+    }}
+    onOpenWallet={() => {
+      document.getElementById('wallet-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }}
+    onOpenReferrals={() => {
+      document.getElementById('referral-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }}
+    onLogout={handleLogout}
+  />
+
+  <main className="min-h-screen bg-[#050816] text-white lg:ml-64">
+    <div className="mx-auto max-w-[1600px] px-4 pt-6 pb-32 sm:px-6 lg:px-8">
+
+     <HeroBanner
+  user={user}
+  balance={balance}
+  onOpenDeposit={() => setIsDepositOpen(true)}
+  onOpenWithdraw={() => setIsWithdrawOpen(true)}
+/>
+
+      <div id="referral-section" className="scroll-mt-24 mt-6">
+        <ReferralCard user={user} />
+      </div>
+
+      <DashboardOverview
+  tasksCount={tasks.length}
+  transactionsCount={transactions.length}
+  onOpenDeposit={() => setIsDepositOpen(true)}
+  onOpenWithdraw={() => setIsWithdrawOpen(true)}
+  onOpenMining={() => {
+    window.location.hash = '#mining';
+  }}
+  onOpenReferrals={() => {
+    document.getElementById('referral-section')?.scrollIntoView({
+      behavior: 'smooth'
+    });
+  }}
+  onOpenProfile={() => {
+    window.location.hash = '#profile';
+  }}
+/>
+
+<TaskPromoBanner tasksCount={tasks.length} />
+
+      <div
+        id="earn-section"
+        className="scroll-mt-24 mt-10 mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
+      >
+        <div>
+          <h3 className="text-xl font-black text-white">
+            Active Task Queue
+          </h3>
+          <p className="text-xs text-slate-400 mt-1">
+            Select a micro-task below to complete and earn instantly.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
               window.location.hash = '#advertiser';
             }}
-            onOpenSupport={() => {
-              window.location.hash = '#support';
-            }}
-            onOpenWallet={() => {
-              document.getElementById('wallet-section')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-              });
-            }}
-            onOpenReferrals={() => {
-              document.getElementById('referral-section')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-              });
-            }}
-            onLogout={handleLogout}
-          />
+            className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/10 transition hover:bg-emerald-400"
+          >
+            + Create Campaign
+          </button>
 
-          <main className="max-w-6xl mx-auto px-4 pt-8 pb-32">
-            <HeroBanner user={user} />
-
-            <div id="referral-section" className="scroll-mt-24">
-              <ReferralCard user={user} />
-            </div>
-
-            <div
-              id="earn-section"
-              className="scroll-mt-24 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 mt-10"
+          {user?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-700"
             >
-              <div>
-                <h3 className="text-xl font-black text-white">
-                  Active Task Queue
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Select a micro-task below to complete and earn instantly.
-                </p>
-              </div>
+              + Post Task (Admin)
+            </button>
+          )}
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.hash = '#advertiser';
-                  }}
-                  className="text-xs font-bold px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl transition shadow-lg shadow-emerald-500/10"
-                >
-                  + Create Campaign
-                </button>
+          <span className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-bold text-emerald-400">
+            {filteredTasks.length} Available
+          </span>
+        </div>
+      </div>
 
-                {user?.role === 'admin' && (
-                  <button
-                    type="button"
-                    onClick={() => setIsAdminOpen(true)}
-                    className="text-xs font-bold px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl transition border border-slate-700"
-                  >
-                    + Post Task (Admin)
-                  </button>
-                )}
+      <div className="my-5 flex gap-2 overflow-x-auto pb-2 scrollbar-none">
+        {['all', 'social', 'app_test', 'engagement', 'surveys'].map(
+          (category) => (
+            <button
+              key={`cat-pill-${category}`}
+              type="button"
+              onClick={() => setSelectedCategory(category)}
+              className={`shrink-0 rounded-xl border px-4 py-2 text-xs font-bold capitalize transition-all ${
+                selectedCategory === category
+                  ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/20'
+                  : 'border-slate-800 bg-[#0b1429] text-slate-400 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              {category.replace('_', ' ')}
+            </button>
+          )
+        )}
+      </div>
 
-                <span className="text-xs font-bold px-3 py-1.5 bg-slate-900 border border-slate-800 text-emerald-400 rounded-xl">
-                  {filteredTasks.length} Available
-                </span>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {filteredTasks.map((task, index) => (
+          <TaskCard
+            key={`main-task-card-${task.id || task.task_id || 'no-id'}-${index}`}
+            task={task}
+            onClick={() => setActiveTask(task)}
+          />
+        ))}
+      </div>
 
-            <div className="flex gap-2 my-4 overflow-x-auto pb-2 scrollbar-none">
-              {['all', 'social', 'app_test', 'engagement', 'surveys'].map(
-                (category) => (
-                  <button
-                    key={`cat-pill-${category}`}
-                    type="button"
-                    onClick={() => setSelectedCategory(category)}
-                    className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold capitalize transition-all border ${
-                      selectedCategory === category
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-lg shadow-emerald-500/20'
-                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-                    }`}
-                  >
-                    {category.replace('_', ' ')}
-                  </button>
-                )
-              )}
-            </div>
+<div className="mt-8">
+  <EarningsChart transactions={transactions} />
+</div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredTasks.map((task, index) => (
-                <TaskCard
-                  key={`main-task-card-${task.id || task.task_id || 'no-id'}-${index}`}
-                  task={task}
-                  onClick={() => setActiveTask(task)}
-                />
-              ))}
-            </div>
+<div id="wallet-section" className="mt-8 scroll-mt-24">
+  <TransactionLedger transactions={transactions} />
+</div>
 
-            <div id="wallet-section" className="mt-10 scroll-mt-24">
-              <TransactionLedger transactions={transactions} />
-            </div>
-          </main>
+    </div>
+  </main>
 
-          <BottomNavigation />
-        </>
+  <BottomNavigation />
+</>
+
       )}
 
       {activeTask && user && (

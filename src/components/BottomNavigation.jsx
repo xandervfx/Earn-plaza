@@ -95,10 +95,10 @@ export default function BottomNavigation() {
   };
 
   return (
-    <nav
-      aria-label="Bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl shadow-[0_-8px_30px_rgba(0,0,0,0.25)]"
-    >
+<nav
+  aria-label="Bottom navigation"
+  className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl shadow-[0_-8px_30px_rgba(0,0,0,0.25)] lg:hidden"
+>
       <div className="max-w-xl mx-auto grid grid-cols-6 px-1 pt-2 pb-3">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = active === id;
