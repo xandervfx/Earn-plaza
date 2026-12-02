@@ -415,7 +415,9 @@ if (currentRoute === 'mining' && user) {
   return (
     <div className="min-h-screen bg-[#050B18] text-white antialiased pb-24">
       {toastBanner}
-      <MiningPage />
+      <MiningPage
+  onConversionSuccess={handleMiningConversionSuccess}
+/>
       <BottomNavigation />
     </div>
   );

@@ -1281,12 +1281,16 @@ app.post('/api/admin/withdrawals/:id/action', verifyToken, verifyAdmin, async (r
 
 
 
+
 // --- EPT MINING SYSTEM ---
 
 const MINING_INTERVAL_SECONDS = 20;
 const MINING_DURATION_HOURS = 5;
 const MINING_COOLDOWN_HOURS = 3;
 const MAX_SESSION_EPT = 900;
+
+const EPT_CONVERSION_RATE = 0.0001;
+const MIN_EPT_CONVERSION = 100;
 
 // Credit rewards using database time and locked database records.
 
@@ -1380,13 +1384,13 @@ async function settleMiningSession(connection, userId) {
 }
 
 // GET MINING STATUS AND CREDIT EARNED REWARDS
+
 app.get('/api/mining/status', verifyToken, async (req, res) => {
   const connection = await db.getConnection();
 
   try {
     await connection.beginTransaction();
 
-    // Lock the user row to prevent simultaneous reward processing.
     const [users] = await connection.query(
       'SELECT id, ept_balance FROM users WHERE id = ? FOR UPDATE',
       [req.user.id]
@@ -1470,13 +1474,13 @@ app.get('/api/mining/status', verifyToken, async (req, res) => {
 });
 
 // START A NEW MINING SESSION
+
 app.post('/api/mining/start', verifyToken, async (req, res) => {
   const connection = await db.getConnection();
 
   try {
     await connection.beginTransaction();
 
-    // Serializes simultaneous start requests for the same user.
     const [users] = await connection.query(
       'SELECT id FROM users WHERE id = ? FOR UPDATE',
       [req.user.id]
@@ -1487,7 +1491,6 @@ app.post('/api/mining/start', verifyToken, async (req, res) => {
       return res.status(404).json({ error: 'User not found.' });
     }
 
-    // Settle any rewards from the previous session first.
     const { session, now } = await settleMiningSession(
       connection,
       req.user.id
@@ -1513,8 +1516,11 @@ app.post('/api/mining/start', verifyToken, async (req, res) => {
         status, last_rewarded_at)
        VALUES (
          ?, NOW(),
-         DATE_ADD(NOW(), INTERVAL 5 HOUR),
-         DATE_ADD(NOW(), INTERVAL 8 HOUR),
+         DATE_ADD(NOW(), INTERVAL ${MINING_DURATION_HOURS} HOUR),
+         DATE_ADD(
+           NOW(),
+           INTERVAL ${MINING_DURATION_HOURS + MINING_COOLDOWN_HOURS} HOUR
+         ),
          'active', NOW()
        )`,
       [req.user.id]
@@ -1549,7 +1555,130 @@ app.post('/api/mining/start', verifyToken, async (req, res) => {
   }
 });
 
+// CONVERT EPT TO MAIN EARN PLAZA WALLET
+
+app.post('/api/mining/convert', verifyToken, async (req, res) => {
+  const connection = await db.getConnection();
+
+  try {
+    const amount = Number(req.body.amount);
+
+    if (
+      !Number.isSafeInteger(amount) ||
+      amount < MIN_EPT_CONVERSION ||
+      amount % MIN_EPT_CONVERSION !== 0
+    ) {
+      return res.status(400).json({
+        error: 'Enter a valid amount in multiples of 100 EPT. Minimum is 100 EPT.'
+      });
+    }
+
+    // Convert EPT to USD cents without floating-point rounding.
+    const creditCents = amount / 100;
+    const walletCredit = (creditCents / 100).toFixed(2);
+
+    await connection.beginTransaction();
+
+    // Lock user account to prevent simultaneous conversions.
+    const [users] = await connection.query(
+      `SELECT id, ept_balance, balance
+       FROM users
+       WHERE id = ?
+       FOR UPDATE`,
+      [req.user.id]
+    );
+
+    if (!users.length) {
+      await connection.rollback();
+      return res.status(404).json({
+        error: 'User not found.'
+      });
+    }
+
+    // Credit any mining rewards already earned.
+    await settleMiningSession(connection, req.user.id);
+
+    // Deduct EPT only if the user has sufficient balance.
+    const [deduction] = await connection.query(
+      `UPDATE users
+       SET ept_balance = ept_balance - ?
+       WHERE id = ?
+       AND ept_balance >= ?`,
+      [amount, req.user.id, amount]
+    );
+
+    if (deduction.affectedRows !== 1) {
+      await connection.rollback();
+      return res.status(400).json({
+        error: 'Insufficient EPT balance.'
+      });
+    }
+
+    // Credit the main wallet.
+    await connection.query(
+      `UPDATE users
+       SET balance = balance + ?
+       WHERE id = ?`,
+      [walletCredit, req.user.id]
+    );
+
+    // Record EPT deduction.
+    await connection.query(
+      `INSERT INTO ept_transactions
+       (user_id, amount, type, description)
+       VALUES (?, ?, 'conversion', ?)`,
+      [
+        req.user.id,
+        -amount,
+        `Converted ${amount} EPT to main wallet`
+      ]
+    );
+
+    // Record main wallet credit.
+    await connection.query(
+      `INSERT INTO transactions
+       (user_id, type, amount, fee, description, status)
+       VALUES (?, 'ept_conversion', ?, 0, ?, 'completed')`,
+      [
+        req.user.id,
+        walletCredit,
+        `Converted ${amount} EPT to $${walletCredit} main wallet balance`
+      ]
+    );
+
+    const [updatedBalances] = await connection.query(
+      `SELECT ept_balance, balance
+       FROM users
+       WHERE id = ?`,
+      [req.user.id]
+    );
+
+    await connection.commit();
+
+    return res.json({
+      success: true,
+      message: 'EPT converted successfully!',
+      convertedEPT: amount,
+      walletCredit: Number(walletCredit),
+      eptBalance: Number(updatedBalances[0].ept_balance),
+      mainBalance: Number(updatedBalances[0].balance),
+      conversionRate: EPT_CONVERSION_RATE
+    });
+
+  } catch (err) {
+    await connection.rollback();
+    console.error('EPT conversion error:', err);
+
+    return res.status(500).json({
+      error: 'Unable to complete EPT conversion.'
+    });
+  } finally {
+    connection.release();
+  }
+});
+
 // GET MINING HISTORY
+
 app.get('/api/mining/history', verifyToken, async (req, res) => {
   try {
     const [history] = await db.query(
