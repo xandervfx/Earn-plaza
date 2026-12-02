@@ -786,45 +786,205 @@ app.post('/api/support', optionalToken, async (req, res) => {
 });
 
 
+
 // --- DEPOSIT ROUTES ---
+
+const CRYPTO_WALLET_ADDRESS = '0x826D0987B2536fB7e4DAf457c8e8b2d8fdAcb5Aa';
+const CRYPTO_NETWORK = 'BNB Smart Chain (BEP20)';
+const CRYPTO_PAYMENT_METHOD = 'Crypto (USDT BEP20)';
+const CRYPTO_PAYMENT_WINDOW_MINUTES = 15;
+
+
+// 1. CREATE CRYPTO PAYMENT REQUEST
+
+app.post('/api/user/deposit/pay-now', verifyToken, async (req, res) => {
+  try {
+    const amount = Number(req.body.amount);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'Enter a valid deposit amount.' });
+    }
+
+    const paymentReference =
+      `EP-${Date.now()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+
+    // Expire old crypto requests that have not received a transaction hash.
+    await db.query(
+      `UPDATE deposits
+       SET status = 'expired'
+       WHERE user_id = ?
+       AND payment_method IN (?, 'Crypto (USDT)')
+       AND status = 'pending'
+       AND transaction_hash IS NULL
+       AND expires_at IS NOT NULL
+       AND expires_at <= NOW()`,
+      [req.user.id, CRYPTO_PAYMENT_METHOD]
+    );
+
+    const [result] = await db.query(
+      `INSERT INTO deposits
+       (user_id, amount, payment_method, reference,
+        payment_reference, expires_at, status)
+       VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE), 'pending')`,
+      [
+        req.user.id,
+        amount,
+        CRYPTO_PAYMENT_METHOD,
+        paymentReference,
+        paymentReference
+      ]
+    );
+
+    const [requests] = await db.query(
+      `SELECT expires_at FROM deposits WHERE id = ?`,
+      [result.insertId]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Crypto payment request created.',
+      depositId: result.insertId,
+      paymentReference,
+      amount,
+      walletAddress: CRYPTO_WALLET_ADDRESS,
+      network: CRYPTO_NETWORK,
+      currency: 'USDT',
+      expiresAt: requests[0].expires_at,
+      durationMinutes: CRYPTO_PAYMENT_WINDOW_MINUTES
+    });
+
+  } catch (err) {
+    console.error('Crypto payment request error:', err);
+    return res.status(500).json({
+      error: 'Could not create crypto payment request.'
+    });
+  }
+});
+
+
+// 2. SUBMIT DEPOSIT REQUEST
 
 app.post(
   ['/api/user/deposit', '/api/user/deposits', '/api/deposits'],
   verifyToken,
   async (req, res) => {
-    const { amount, reference, referenceId, paymentMethod } = req.body;
-    const depositAmount = parseFloat(amount);
+    const {
+      amount,
+      reference,
+      referenceId,
+      paymentMethod,
+      paymentReference,
+      transactionHash,
+      proofUrl
+    } = req.body;
 
-    if (isNaN(depositAmount) || depositAmount <= 0) {
+    const depositAmount = Number(amount);
+
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
       return res.status(400).json({ error: 'Invalid deposit amount.' });
     }
 
-    const txRef = reference || referenceId ||
-      `DEP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const isCrypto = [
+      'Crypto (USDT)',
+      'Crypto (USDT BEP20)'
+    ].includes(paymentMethod);
 
     try {
+      if (isCrypto) {
+        const txHash = String(
+          transactionHash || reference || referenceId || ''
+        ).trim();
+
+        if (!paymentReference || !txHash) {
+          return res.status(400).json({
+            error: 'Payment reference and transaction hash are required.'
+          });
+        }
+
+        const [result] = await db.query(
+          `UPDATE deposits
+           SET transaction_hash = ?,
+               reference = ?,
+               proof_url = ?
+           WHERE user_id = ?
+           AND payment_reference = ?
+           AND amount = ?
+           AND status = 'pending'
+           AND transaction_hash IS NULL
+           AND expires_at > NOW()`,
+          [
+            txHash,
+            txHash,
+            proofUrl || null,
+            req.user.id,
+            paymentReference,
+            depositAmount
+          ]
+        );
+
+        if (result.affectedRows !== 1) {
+          return res.status(400).json({
+            error: 'This payment request is expired, invalid, or already submitted. Please create a new Pay Now request.'
+          });
+        }
+
+        return res.json({
+          success: true,
+          message: 'Crypto payment submitted successfully! Awaiting manual verification.',
+          paymentReference
+        });
+      }
+
+      // Existing bank transfer and other payment methods.
+      const txRef = reference || referenceId ||
+        `DEP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
       const [result] = await db.query(
         `INSERT INTO deposits
-         (user_id, amount, payment_method, reference, status)
-         VALUES (?, ?, ?, ?, "pending")`,
-        [req.user.id, depositAmount, paymentMethod || 'Bank Transfer', txRef]
+         (user_id, amount, payment_method, reference, proof_url, status)
+         VALUES (?, ?, ?, ?, ?, 'pending')`,
+        [
+          req.user.id,
+          depositAmount,
+          paymentMethod || 'Bank Transfer',
+          txRef,
+          proofUrl || null
+        ]
       );
 
-      res.json({
+      return res.json({
         success: true,
         message: 'Deposit request submitted successfully! Awaiting approval.',
         depositId: result.insertId,
         reference: txRef
       });
+
     } catch (err) {
       console.error('Deposit request error:', err);
-      res.status(500).json({ error: 'Failed to process deposit request.' });
+      return res.status(500).json({
+        error: 'Failed to process deposit request.'
+      });
     }
   }
 );
 
+
+// 3. ADMIN FETCH DEPOSITS
+
 app.get('/api/admin/deposits', verifyToken, verifyAdmin, async (req, res) => {
   try {
+    // Expire crypto requests where no transaction hash was submitted.
+    await db.query(
+      `UPDATE deposits
+       SET status = 'expired'
+       WHERE payment_method IN (?, 'Crypto (USDT)')
+       AND status = 'pending'
+       AND transaction_hash IS NULL
+       AND expires_at IS NOT NULL
+       AND expires_at <= NOW()`,
+      [CRYPTO_PAYMENT_METHOD]
+    );
+
     const [deposits] = await db.query(`
       SELECT d.*, u.name AS user_name, u.email AS user_email
       FROM deposits d
@@ -833,11 +993,17 @@ app.get('/api/admin/deposits', verifyToken, verifyAdmin, async (req, res) => {
     `);
 
     res.json(deposits);
+
   } catch (err) {
     console.error('Fetch admin deposits error:', err);
-    res.status(500).json({ error: 'Failed to fetch deposit requests.' });
+    res.status(500).json({
+      error: 'Failed to fetch deposit requests.'
+    });
   }
 });
+
+
+// 4. ADMIN APPROVE OR REJECT DEPOSITS
 
 app.post('/api/admin/deposits/:id/action', verifyToken, verifyAdmin, async (req, res) => {
   const connection = await db.getConnection();
@@ -846,61 +1012,123 @@ app.post('/api/admin/deposits/:id/action', verifyToken, verifyAdmin, async (req,
     await connection.beginTransaction();
 
     const [deposits] = await connection.query(
-      'SELECT * FROM deposits WHERE id = ? AND status = "pending" FOR UPDATE',
+      `SELECT *,
+              (expires_at IS NOT NULL AND expires_at <= NOW()) AS payment_expired
+       FROM deposits
+       WHERE id = ? AND status = 'pending'
+       FOR UPDATE`,
       [req.params.id]
     );
 
     if (!deposits.length) {
       await connection.rollback();
-      return res.status(404).json({ error: 'Pending deposit request not found.' });
+      return res.status(404).json({
+        error: 'Pending deposit request not found.'
+      });
     }
 
     const deposit = deposits[0];
     const { action } = req.body;
-    const refCode = deposit.reference || deposit.reference_id || deposit.proof || 'N/A';
+
+    const isCrypto = [
+      'Crypto (USDT)',
+      CRYPTO_PAYMENT_METHOD
+    ].includes(deposit.payment_method);
+
+    const refCode =
+      deposit.transaction_hash ||
+      deposit.reference ||
+      deposit.reference_id ||
+      'N/A';
 
     if (action === 'approve') {
+
+      // Crypto deposits must have a submitted transaction hash.
+      // A hash submitted before expiry can still be manually approved later.
+      if (isCrypto && !deposit.transaction_hash) {
+        if (deposit.payment_expired) {
+          await connection.query(
+            `UPDATE deposits SET status = 'expired' WHERE id = ?`,
+            [req.params.id]
+          );
+
+          await connection.commit();
+
+          return res.status(400).json({
+            error: 'This crypto payment request has expired without a submitted transaction hash.'
+          });
+        }
+
+        await connection.rollback();
+
+        return res.status(400).json({
+          error: 'Cannot approve this crypto deposit without a transaction hash.'
+        });
+      }
+
       await connection.query(
-        'UPDATE deposits SET status = "approved" WHERE id = ?',
+        `UPDATE deposits SET status = 'approved' WHERE id = ?`,
         [req.params.id]
       );
 
       await connection.query(
-        'UPDATE users SET balance = balance + ? WHERE id = ?',
+        `UPDATE users SET balance = balance + ? WHERE id = ?`,
         [deposit.amount, deposit.user_id]
       );
 
       await connection.query(
         `INSERT INTO transactions
          (user_id, type, amount, description, status)
-         VALUES (?, "deposit", ?, ?, "completed")`,
-        [deposit.user_id, deposit.amount, `Wallet Deposit (Ref: ${refCode})`]
+         VALUES (?, 'deposit', ?, ?, 'completed')`,
+        [
+          deposit.user_id,
+          deposit.amount,
+          `Wallet Deposit (Ref: ${refCode})`
+        ]
       );
 
       await connection.commit();
-      return res.json({ success: true, message: 'Deposit approved and balance credited!' });
+
+      return res.json({
+        success: true,
+        message: 'Deposit approved and balance credited!'
+      });
     }
 
     if (action === 'reject') {
       await connection.query(
-        'UPDATE deposits SET status = "rejected" WHERE id = ?',
+        `UPDATE deposits SET status = 'rejected' WHERE id = ?`,
         [req.params.id]
       );
 
       await connection.commit();
-      return res.json({ success: true, message: 'Deposit request rejected.' });
+
+      return res.json({
+        success: true,
+        message: 'Deposit request rejected.'
+      });
     }
 
     await connection.rollback();
-    res.status(400).json({ error: 'Invalid action specified.' });
+
+    return res.status(400).json({
+      error: 'Invalid action specified.'
+    });
+
   } catch (err) {
     await connection.rollback();
+
     console.error('Deposit action error:', err);
-    res.status(500).json({ error: 'Failed to process deposit action.' });
+
+    return res.status(500).json({
+      error: 'Failed to process deposit action.'
+    });
+
   } finally {
     connection.release();
   }
 });
+
 
 // --- TASK SUBMISSION ADMIN ROUTES ---
 
