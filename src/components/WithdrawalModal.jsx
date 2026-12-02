@@ -128,10 +128,12 @@ const WithdrawalModal = ({
   const numAmount = Number(amount) || 0;
   const fee = numAmount * 0.25;
   const netAmount = Math.max(0, numAmount - fee);
+
   const referralProgress = Math.min(
     100,
     (userReferrals / REQUIRED_REFERRALS) * 100
   );
+
   const referralsRemaining = Math.max(0, REQUIRED_REFERRALS - userReferrals);
 
   const handleWithdraw = async (event) => {
@@ -220,10 +222,125 @@ const WithdrawalModal = ({
   };
 
   const content = (
-    <div className="relative w-full max-w-xl overflow-hidden rounded-3xl border border-cyan-400/15 bg-[#050816] text-white shadow-2xl shadow-cyan-950/30">
+    <div className="withdrawal-shell relative w-full max-w-xl overflow-hidden rounded-3xl border border-cyan-400/20 bg-[#050816] text-white shadow-2xl shadow-cyan-950/40">
+
+      <style>{`
+        @keyframes withdrawalEnter {
+          from { opacity: 0; transform: translateY(18px) scale(.985); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes withdrawalGlow {
+          0%, 100% { opacity: .45; transform: scale(1); }
+          50% { opacity: .85; transform: scale(1.12); }
+        }
+
+        @keyframes withdrawalFloat {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-5px); }
+        }
+
+        @keyframes withdrawalShine {
+          0% { transform: translateX(-150%) skewX(-18deg); }
+          100% { transform: translateX(250%) skewX(-18deg); }
+        }
+
+        @keyframes withdrawalProgress {
+          from { background-position: 0 0; }
+          to { background-position: 40px 0; }
+        }
+
+        .withdrawal-shell {
+          animation: withdrawalEnter .55s cubic-bezier(.2,.75,.25,1) both;
+          isolation: isolate;
+        }
+
+        .withdrawal-glow {
+          animation: withdrawalGlow 5s ease-in-out infinite;
+        }
+
+        .withdrawal-float {
+          animation: withdrawalFloat 4s ease-in-out infinite;
+        }
+
+        .withdrawal-shine {
+          position: absolute;
+          inset: 0 auto 0 0;
+          width: 35%;
+          pointer-events: none;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,.09), transparent);
+          animation: withdrawalShine 7s ease-in-out infinite;
+        }
+
+        .withdrawal-card {
+          transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease, background .25s ease;
+        }
+
+        .withdrawal-card:hover {
+          border-color: rgba(103,232,249,.3);
+          box-shadow: 0 8px 28px rgba(6,182,212,.08);
+        }
+
+        .withdrawal-input {
+          transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+        }
+
+        .withdrawal-input:focus {
+          border-color: rgba(34,211,238,.7);
+          background: #122440;
+          box-shadow: 0 0 0 3px rgba(34,211,238,.09), 0 0 20px rgba(34,211,238,.07);
+        }
+
+        .withdrawal-method {
+          transition: all .25s ease;
+        }
+
+        .withdrawal-method:hover {
+          transform: translateY(-2px);
+        }
+
+        .withdrawal-button {
+          position: relative;
+          overflow: hidden;
+          transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+        }
+
+        .withdrawal-button:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 10px 28px rgba(16,185,129,.25);
+          filter: brightness(1.08);
+        }
+
+        .withdrawal-button:active:not(:disabled) {
+          transform: scale(.99);
+        }
+
+        .withdrawal-progress {
+          background-size: 40px 40px;
+          animation: withdrawalProgress 2s linear infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .withdrawal-shell,
+          .withdrawal-glow,
+          .withdrawal-float,
+          .withdrawal-shine,
+          .withdrawal-progress {
+            animation: none !important;
+          }
+
+          .withdrawal-card,
+          .withdrawal-method,
+          .withdrawal-button {
+            transition: none !important;
+          }
+        }
+      `}</style>
+
       {/* Background effects */}
-      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-cyan-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-cyan-500/10 blur-3xl withdrawal-glow" />
+      <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl withdrawal-glow" />
+      <div className="pointer-events-none absolute left-1/2 top-1/3 h-48 w-48 -translate-x-1/2 rounded-full bg-emerald-400/[0.035] blur-3xl" />
 
       {/* Header */}
       <div className="relative border-b border-white/10 px-5 pb-6 pt-5 sm:px-7">
@@ -233,14 +350,14 @@ const WithdrawalModal = ({
               <button
                 type="button"
                 onClick={() => window.history.back()}
-                className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
+                className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition duration-300 hover:-translate-x-0.5 hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-200"
               >
                 <ArrowLeft size={18} />
               </button>
             )}
 
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
-              <Wallet size={22} />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 text-cyan-300 shadow-lg shadow-cyan-500/10 transition duration-300 hover:scale-105 hover:shadow-cyan-500/25">
+              <Wallet size={22} className="withdrawal-float" />
             </div>
 
             <div>
@@ -253,7 +370,7 @@ const WithdrawalModal = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-400 transition hover:bg-red-500/10 hover:text-red-300"
+              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-400 transition duration-300 hover:rotate-90 hover:border-red-400/30 hover:bg-red-500/10 hover:text-red-300"
             >
               <X size={19} />
             </button>
@@ -261,20 +378,24 @@ const WithdrawalModal = ({
         </div>
 
         {/* Balance card */}
-        <div className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-[#10243d] via-[#0b1830] to-[#171333] p-5">
-          <div className="absolute -right-5 -top-8 h-32 w-32 rounded-full bg-cyan-400/10 blur-2xl" />
+        <div className="withdrawal-card relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#10243d] via-[#0b1830] to-[#171333] p-5 shadow-lg shadow-cyan-950/20">
+          <div className="absolute -right-5 -top-8 h-32 w-32 rounded-full bg-cyan-400/15 blur-2xl withdrawal-glow" />
+          <div className="absolute -bottom-12 left-1/3 h-28 w-28 rounded-full bg-purple-400/10 blur-2xl withdrawal-glow" />
+          <div className="withdrawal-shine" />
+
           <div className="relative flex items-center justify-between">
             <div>
               <p className="mb-2 text-sm text-slate-400">Available wallet balance</p>
-              <h3 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+              <h3 className="text-3xl font-black tracking-tight text-white drop-shadow-[0_0_14px_rgba(103,232,249,0.15)] sm:text-4xl">
                 ${Number(balance || 0).toFixed(2)}
               </h3>
               <p className="mt-2 flex items-center gap-1.5 text-xs text-cyan-300">
-                <Sparkles size={13} />
+                <Sparkles size={13} className="animate-pulse" />
                 Your available earnings
               </p>
             </div>
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-300">
+
+            <div className="withdrawal-float flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/30 bg-cyan-300/10 text-cyan-300 shadow-lg shadow-cyan-500/10">
               <Wallet size={27} />
             </div>
           </div>
@@ -282,11 +403,12 @@ const WithdrawalModal = ({
       </div>
 
       <form onSubmit={handleWithdraw} className="relative space-y-5 px-5 py-6 sm:px-7">
+
         {/* Referral eligibility */}
-        <div className="rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+        <div className="withdrawal-card rounded-2xl border border-white/10 bg-[#0b1429] p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <div className="rounded-lg bg-purple-400/10 p-2 text-purple-300">
+              <div className="rounded-lg bg-purple-400/10 p-2 text-purple-300 shadow-lg shadow-purple-500/5">
                 <Users size={17} />
               </div>
               <div>
@@ -306,14 +428,17 @@ const WithdrawalModal = ({
 
           <div className="h-2 overflow-hidden rounded-full bg-slate-800">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-purple-400 transition-all duration-500"
-              style={{ width: `${referralProgress}%` }}
+              className="withdrawal-progress h-full rounded-full bg-gradient-to-r from-cyan-400 via-purple-400 to-cyan-400 transition-all duration-700"
+              style={{
+                width: `${referralProgress}%`,
+                backgroundSize: '40px 40px'
+              }}
             />
           </div>
 
           <div className="mt-3 flex items-center gap-2 text-xs">
             {isLoadingReferrals ? (
-              <Clock size={14} className="text-slate-400" />
+              <Clock size={14} className="animate-pulse text-slate-400" />
             ) : userReferrals >= REQUIRED_REFERRALS ? (
               <CheckCircle2 size={14} className="text-emerald-400" />
             ) : (
@@ -350,7 +475,7 @@ const WithdrawalModal = ({
                 setError('');
               }}
               placeholder="Enter amount"
-              className="w-full rounded-xl border border-white/10 bg-[#101d37] py-4 pl-10 pr-4 text-lg font-semibold text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
+              className="withdrawal-input w-full rounded-xl border border-white/10 bg-[#101d37] py-4 pl-10 pr-4 text-lg font-semibold text-white outline-none placeholder:text-slate-500"
             />
           </div>
 
@@ -359,7 +484,7 @@ const WithdrawalModal = ({
             <button
               type="button"
               onClick={() => setAmount(String(Number(balance || 0).toFixed(2)))}
-              className="font-semibold text-cyan-300 hover:text-cyan-200"
+              className="font-semibold text-cyan-300 transition-colors hover:text-cyan-100 hover:drop-shadow-[0_0_8px_rgba(103,232,249,0.5)]"
             >
               Use available balance
             </button>
@@ -385,19 +510,20 @@ const WithdrawalModal = ({
                     setPayoutMethod(method.id);
                     setError('');
                   }}
-                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                  className={`withdrawal-method flex items-center gap-3 rounded-xl border p-3 text-left ${
                     selected
-                      ? 'border-cyan-400/60 bg-cyan-400/10 shadow-lg shadow-cyan-950/20'
+                      ? 'border-cyan-400/60 bg-cyan-400/10 shadow-lg shadow-cyan-950/30 ring-1 ring-cyan-400/10'
                       : 'border-white/10 bg-[#0b1429] hover:border-white/20 hover:bg-[#101d37]'
                   }`}
                 >
-                  <div className={`rounded-lg p-2 ${
+                  <div className={`rounded-lg p-2 transition duration-300 ${
                     selected
-                      ? 'bg-cyan-400/15 text-cyan-300'
+                      ? 'bg-cyan-400/15 text-cyan-300 shadow-md shadow-cyan-500/10'
                       : 'bg-white/5 text-slate-400'
                   }`}>
                     <Icon size={19} />
                   </div>
+
                   <div className="min-w-0">
                     <p className={`text-sm font-semibold ${
                       selected ? 'text-cyan-200' : 'text-slate-200'
@@ -416,7 +542,7 @@ const WithdrawalModal = ({
 
         {/* Bank details */}
         {payoutMethod === 'Bank Transfer' ? (
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+          <div className="withdrawal-card space-y-3 rounded-2xl border border-white/10 bg-[#0b1429] p-4">
             <div className="mb-1 flex items-center gap-2">
               <Building2 size={17} className="text-cyan-300" />
               <h3 className="text-sm font-semibold text-white">Bank account details</h3>
@@ -427,7 +553,7 @@ const WithdrawalModal = ({
               <select
                 value={bankName}
                 onChange={(e) => setBankName(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none focus:border-cyan-400/60"
+                className="withdrawal-input w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none"
               >
                 <option value="">Choose your bank</option>
                 {NIGERIAN_BANKS.map((bank) => (
@@ -447,7 +573,7 @@ const WithdrawalModal = ({
                 value={accountNo}
                 onChange={(e) => setAccountNo(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="10-digit account number"
-                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
+                className="withdrawal-input w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500"
               />
             </div>
 
@@ -458,12 +584,12 @@ const WithdrawalModal = ({
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
                 placeholder="Name on your bank account"
-                className="w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
+                className="withdrawal-input w-full rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500"
               />
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/10 bg-[#0b1429] p-4">
+          <div className="withdrawal-card rounded-2xl border border-white/10 bg-[#0b1429] p-4">
             <div className="mb-3 flex items-center gap-2">
               <Wallet size={17} className="text-cyan-300" />
               <h3 className="text-sm font-semibold text-white">
@@ -490,13 +616,13 @@ const WithdrawalModal = ({
                     ? 'Enter wallet address and specify TRC20 or ERC20'
                     : 'Enter your gift card preference and details'
               }
-              className="w-full resize-none rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60"
+              className="withdrawal-input w-full resize-none rounded-xl border border-white/10 bg-[#101d37] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-500"
             />
           </div>
         )}
 
         {/* Payout estimate */}
-        <div className="rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-400/10 to-[#0b1429] p-4">
+        <div className="withdrawal-card rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-400/10 to-[#0b1429] p-4 shadow-lg shadow-emerald-950/10">
           <div className="mb-3 flex items-center gap-2">
             <ShieldCheck size={17} className="text-emerald-400" />
             <h3 className="text-sm font-semibold text-white">Payout estimate</h3>
@@ -514,13 +640,15 @@ const WithdrawalModal = ({
             <div className="my-2 border-t border-white/10" />
             <div className="flex justify-between font-bold">
               <span className="text-slate-200">Estimated payout</span>
-              <span className="text-lg text-emerald-300">${netAmount.toFixed(2)}</span>
+              <span className="text-lg text-emerald-300 drop-shadow-[0_0_10px_rgba(110,231,183,0.2)]">
+                ${netAmount.toFixed(2)}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Rules */}
-        <div className="rounded-xl border border-white/10 bg-[#0b1429]/80 p-3 text-xs leading-relaxed text-slate-400">
+        <div className="withdrawal-card rounded-xl border border-white/10 bg-[#0b1429]/80 p-3 text-xs leading-relaxed text-slate-400">
           <p className="mb-1 font-semibold text-slate-300">Before you submit</p>
           <p>• Minimum withdrawal: $10.</p>
           <p>• A 25% service fee is deducted from the requested amount.</p>
@@ -530,7 +658,7 @@ const WithdrawalModal = ({
 
         {/* Error */}
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300">
+          <div className="flex items-start gap-2 rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-300 shadow-lg shadow-red-950/10">
             <AlertCircle size={17} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
@@ -540,8 +668,10 @@ const WithdrawalModal = ({
         <button
           type="submit"
           disabled={isProcessing || isLoadingReferrals}
-          className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 py-4 font-bold text-[#04130d] shadow-lg shadow-emerald-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          className="withdrawal-button group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 py-4 font-bold text-[#04130d] shadow-lg shadow-emerald-950/30 disabled:cursor-not-allowed disabled:opacity-50"
         >
+          <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+
           {isProcessing ? (
             <>
               <span className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950" />

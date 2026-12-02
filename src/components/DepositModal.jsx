@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import {
   Wallet,
@@ -236,7 +235,7 @@ export default function DepositModal({
   };
 
   const inputClass =
-    'w-full min-w-0 rounded-2xl border border-slate-700/70 bg-[#050816] px-4 py-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/10';
+    'w-full min-w-0 rounded-2xl border border-slate-700/70 bg-[#050816] px-4 py-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition duration-300 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 focus:shadow-[0_0_20px_rgba(34,211,238,0.10)]';
 
   const labelClass =
     'mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400';
@@ -252,16 +251,112 @@ export default function DepositModal({
 
   return (
     <div
-      className={
+      className={`deposit-page relative ${
         standalone
-          ? 'relative isolate min-h-screen w-full overflow-hidden bg-[#050816] px-4 py-6 text-white sm:px-6 sm:py-10'
+          ? 'is-standalone isolate min-h-screen w-full overflow-hidden bg-[#050816] px-4 py-6 text-white sm:px-6 sm:py-10'
           : 'fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md'
-      }
+      }`}
     >
+      <style>{`
+        @keyframes depositFadeUp {
+          from { opacity: 0; transform: translateY(18px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes depositGlow {
+          0%, 100% { opacity: .45; transform: scale(1); }
+          50% { opacity: .8; transform: scale(1.08); }
+        }
+
+        @keyframes depositShine {
+          0% { transform: translateX(-150%) skewX(-18deg); }
+          100% { transform: translateX(250%) skewX(-18deg); }
+        }
+
+        @keyframes depositPulse {
+          0%, 100% { box-shadow: 0 0 0 rgba(34,211,238,0); }
+          50% { box-shadow: 0 0 22px rgba(34,211,238,.12); }
+        }
+
+        @keyframes depositFloat {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-5px); }
+        }
+
+        .deposit-page .deposit-enter {
+          animation: depositFadeUp .65s cubic-bezier(.2,.7,.2,1) both;
+        }
+
+        .deposit-page .deposit-header {
+          animation-delay: .05s;
+        }
+
+        .deposit-page .deposit-form {
+          animation-delay: .16s;
+        }
+
+        .deposit-page .deposit-shine {
+          position: absolute;
+          inset: 0;
+          width: 35%;
+          pointer-events: none;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,.055), transparent);
+          animation: depositShine 7s ease-in-out infinite;
+        }
+
+        .deposit-page .deposit-glow {
+          animation: depositGlow 5s ease-in-out infinite;
+        }
+
+        .deposit-page .deposit-icon-float {
+          animation: depositFloat 4s ease-in-out infinite;
+        }
+
+        .deposit-page .deposit-interactive {
+          transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease, filter .25s ease;
+        }
+
+        .deposit-page .deposit-interactive:hover {
+          transform: translateY(-2px);
+          filter: brightness(1.08);
+        }
+
+        .deposit-page .deposit-payment-card:hover {
+          border-color: rgba(34,211,238,.38);
+          box-shadow: 0 0 22px rgba(34,211,238,.08);
+        }
+
+        .deposit-page .deposit-main-card {
+          box-shadow: 0 20px 60px rgba(0,0,0,.22), 0 0 30px rgba(34,211,238,.025);
+        }
+
+        .deposit-page .deposit-focus {
+          animation: depositPulse 3s ease-in-out infinite;
+        }
+
+        .deposit-page button:focus-visible,
+        .deposit-page input:focus-visible,
+        .deposit-page select:focus-visible {
+          outline: 2px solid rgba(34,211,238,.7);
+          outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .deposit-page *,
+          .deposit-page *::before,
+          .deposit-page *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: .01ms !important;
+          }
+        }
+      `}</style>
+
       {standalone && (
         <>
-          <div className="pointer-events-none absolute -right-32 top-10 h-80 w-80 rounded-full bg-purple-600/10 blur-[100px]" />
-          <div className="pointer-events-none absolute -left-32 bottom-10 h-80 w-80 rounded-full bg-cyan-500/10 blur-[100px]" />
+          <div className="pointer-events-none absolute -right-32 top-10 h-80 w-80 rounded-full bg-purple-600/10 blur-[100px] deposit-glow" />
+          <div className="pointer-events-none absolute -left-32 bottom-10 h-80 w-80 rounded-full bg-cyan-500/10 blur-[100px] deposit-glow" />
           <div
             className="pointer-events-none absolute inset-0 opacity-[0.035]"
             style={{
@@ -281,7 +376,7 @@ export default function DepositModal({
             onClick={() => {
               window.location.hash = '';
             }}
-            className="inline-flex items-center gap-2 text-sm font-bold text-slate-400 transition hover:text-cyan-300"
+            className="deposit-interactive inline-flex items-center gap-2 text-sm font-bold text-slate-400 transition hover:text-cyan-300"
           >
             <ArrowLeft size={17} />
             Back to Dashboard
@@ -289,14 +384,15 @@ export default function DepositModal({
         )}
 
         {/* HEADER */}
-        <div className="relative overflow-hidden rounded-[28px] border border-cyan-400/15 bg-gradient-to-br from-[#101d37] via-[#0b1429] to-[#10102b] p-5 shadow-2xl shadow-black/30 sm:p-7">
-          <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-purple-600/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="deposit-enter deposit-header relative overflow-hidden rounded-[28px] border border-cyan-400/20 bg-gradient-to-br from-[#101d37] via-[#0b1429] to-[#10102b] p-5 shadow-2xl shadow-black/30 transition duration-500 hover:border-cyan-400/30 hover:shadow-[0_20px_65px_rgba(6,182,212,0.10)] sm:p-7">
+          <div className="deposit-shine" />
+          <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-purple-600/20 blur-3xl deposit-glow" />
+          <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-cyan-500/15 blur-3xl deposit-glow" />
 
           <div className="relative flex items-start justify-between gap-4">
             <div>
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-cyan-300">
-                <Sparkles size={13} />
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-cyan-300 shadow-[0_0_18px_rgba(34,211,238,0.08)]">
+                <Sparkles size={13} className="animate-pulse" />
                 Wallet Funding
               </div>
 
@@ -309,13 +405,13 @@ export default function DepositModal({
               </p>
             </div>
 
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 shadow-lg shadow-cyan-950/20">
-              <Wallet size={27} className="text-cyan-300" />
+            <div className="deposit-icon-float flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 shadow-lg shadow-cyan-950/30 transition duration-300 hover:shadow-[0_0_28px_rgba(34,211,238,0.22)]">
+              <Wallet size={27} className="text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.55)]" />
             </div>
           </div>
 
           <div className="relative mt-6 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-purple-400/15 bg-[#050816]/50 p-3">
+            <div className="deposit-interactive rounded-2xl border border-purple-400/20 bg-[#050816]/50 p-3 shadow-[0_0_20px_rgba(168,85,247,0.035)]">
               <div className="mb-1 flex items-center gap-2 text-xs text-slate-400">
                 <ShieldCheck size={14} className="text-emerald-400" />
                 Secure process
@@ -323,7 +419,7 @@ export default function DepositModal({
               <p className="text-sm font-bold text-white">Manual verification</p>
             </div>
 
-            <div className="rounded-2xl border border-cyan-400/15 bg-[#050816]/50 p-3">
+            <div className="deposit-interactive rounded-2xl border border-cyan-400/20 bg-[#050816]/50 p-3 shadow-[0_0_20px_rgba(34,211,238,0.035)]">
               <div className="mb-1 flex items-center gap-2 text-xs text-slate-400">
                 <Clock size={14} className="text-cyan-400" />
                 Payment status
@@ -334,14 +430,15 @@ export default function DepositModal({
         </div>
 
         {/* MAIN FORM */}
-        <div className="rounded-[28px] border border-slate-800/80 bg-[#0b1429]/95 p-5 shadow-xl shadow-black/20 sm:p-7">
+        <div className="deposit-enter deposit-form deposit-main-card relative overflow-hidden rounded-[28px] border border-slate-800/80 bg-[#0b1429]/95 p-5 transition duration-500 hover:border-slate-700 sm:p-7">
+          <div className="pointer-events-none absolute -right-24 top-20 h-64 w-64 rounded-full bg-cyan-500/[0.035] blur-3xl" />
 
           {!standalone && (
-            <div className="mb-5 flex justify-end">
+            <div className="relative mb-5 flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-slate-700 bg-[#050816] px-3 py-1.5 text-xs font-bold text-slate-400 transition hover:border-cyan-400/40 hover:text-white"
+                className="deposit-interactive rounded-xl border border-slate-700 bg-[#050816] px-3 py-1.5 text-xs font-bold text-slate-400 transition hover:border-cyan-400/40 hover:text-white hover:shadow-[0_0_15px_rgba(34,211,238,0.08)]"
               >
                 Close
               </button>
@@ -349,20 +446,20 @@ export default function DepositModal({
           )}
 
           {error && (
-            <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 text-sm text-rose-300">
+            <div role="alert" className="relative mb-5 flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300 shadow-[0_0_20px_rgba(244,63,94,0.06)] animate-in fade-in slide-in-from-top-2">
               <AlertCircle size={18} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+            <div role="status" className="relative mb-5 flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.07)] animate-in fade-in slide-in-from-top-2">
               <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
               <span>{success}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="relative space-y-6">
 
             {/* AMOUNT */}
             <div>
@@ -370,13 +467,13 @@ export default function DepositModal({
                 <label htmlFor="deposit-amount" className={labelClass}>
                   Deposit Amount
                 </label>
-                <span className="text-xs font-bold text-cyan-300">
+                <span className="text-xs font-bold text-cyan-300 drop-shadow-[0_0_7px_rgba(34,211,238,0.35)]">
                   {isCrypto ? 'USDT' : 'USD'}
                 </span>
               </div>
 
               <div className="relative">
-                <CircleDollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400" size={20} />
+                <CircleDollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400 drop-shadow-[0_0_7px_rgba(34,211,238,0.5)]" size={20} />
 
                 <input
                   id="deposit-amount"
@@ -437,13 +534,13 @@ export default function DepositModal({
                       key={method.value}
                       type="button"
                       onClick={() => changeMethod(method.value)}
-                      className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition ${
+                      className={`deposit-interactive deposit-payment-card flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-bold transition ${
                         active
-                          ? 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300 shadow-lg shadow-cyan-950/10'
+                          ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-300 shadow-[0_0_22px_rgba(34,211,238,0.10)]'
                           : 'border-slate-800 bg-[#050816]/70 text-slate-400 hover:border-purple-400/30 hover:text-white'
                       }`}
                     >
-                      <Icon size={19} />
+                      <Icon size={19} className={active ? 'drop-shadow-[0_0_7px_rgba(34,211,238,0.5)]' : ''} />
                       {method.name}
                     </button>
                   );
@@ -453,12 +550,14 @@ export default function DepositModal({
 
             {/* CRYPTO PAYMENT */}
             {isCrypto && (
-              <div className="overflow-hidden rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-[#101d37] via-[#0b1429] to-[#10102b]">
+              <div className="deposit-focus relative overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#101d37] via-[#0b1429] to-[#10102b] shadow-[0_0_25px_rgba(34,211,238,0.045)]">
 
-                <div className="flex items-center justify-between gap-3 border-b border-cyan-400/10 p-4">
+                <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-cyan-500/10 blur-3xl deposit-glow" />
+
+                <div className="relative flex items-center justify-between gap-3 border-b border-cyan-400/10 p-4">
                   <div>
                     <div className="flex items-center gap-2 font-black text-white">
-                      <Coins size={18} className="text-cyan-400" />
+                      <Coins size={18} className="text-cyan-400 drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]" />
                       USDT Payment
                     </div>
                     <p className="mt-1 text-xs text-slate-400">
@@ -466,16 +565,16 @@ export default function DepositModal({
                     </p>
                   </div>
 
-                  <span className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-[10px] font-black text-cyan-300">
+                  <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[10px] font-black text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.08)]">
                     BEP20
                   </span>
                 </div>
 
-                <div className="space-y-4 p-4">
+                <div className="relative space-y-4 p-4">
 
                   {!paymentRequest ? (
                     <>
-                      <div className="rounded-xl border border-purple-400/15 bg-[#050816]/70 p-4">
+                      <div className="rounded-xl border border-purple-400/20 bg-[#050816]/70 p-4 transition hover:border-purple-400/35">
                         <p className="text-sm font-bold text-white">
                           Generate your payment details
                         </p>
@@ -488,7 +587,7 @@ export default function DepositModal({
                         type="button"
                         onClick={handlePayNow}
                         disabled={isCreatingPayment || !amount}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 py-3.5 font-black text-slate-950 shadow-lg shadow-cyan-950/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="deposit-interactive flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 py-3.5 font-black text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:shadow-[0_0_28px_rgba(34,211,238,0.22)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isCreatingPayment ? (
                           <>
@@ -505,16 +604,16 @@ export default function DepositModal({
                     </>
                   ) : (
                     <>
-                      <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+                      <div className="deposit-interactive rounded-xl border border-emerald-400/25 bg-emerald-400/5 p-4 shadow-[0_0_18px_rgba(16,185,129,0.05)]">
                         <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                           Payment Amount
                         </p>
-                        <p className="mt-1 text-2xl font-black text-emerald-300">
+                        <p className="mt-1 text-2xl font-black text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.25)]">
                           {Number(paymentRequest.amount).toFixed(2)} USDT
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4">
+                      <div className="deposit-interactive rounded-xl border border-slate-800 bg-[#050816]/80 p-4 hover:border-cyan-400/25">
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-400">
                             Receiving Wallet Address
@@ -522,7 +621,7 @@ export default function DepositModal({
                           <button
                             type="button"
                             onClick={() => copyText(paymentRequest.walletAddress)}
-                            className="flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300"
+                            className="deposit-interactive flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300"
                           >
                             <Copy size={13} /> Copy
                           </button>
@@ -532,7 +631,7 @@ export default function DepositModal({
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4">
+                      <div className="deposit-interactive rounded-xl border border-slate-800 bg-[#050816]/80 p-4 hover:border-cyan-400/25">
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-400">
                             Payment Reference
@@ -540,7 +639,7 @@ export default function DepositModal({
                           <button
                             type="button"
                             onClick={() => copyText(paymentRequest.paymentReference)}
-                            className="flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300"
+                            className="deposit-interactive flex items-center gap-1 text-xs font-bold text-cyan-400 hover:text-cyan-300"
                           >
                             <Copy size={13} /> Copy
                           </button>
@@ -550,10 +649,10 @@ export default function DepositModal({
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between rounded-xl border border-purple-400/15 bg-[#050816]/80 p-4">
+                      <div className="deposit-interactive flex items-center justify-between rounded-xl border border-purple-400/20 bg-[#050816]/80 p-4">
                         <div>
                           <p className="flex items-center gap-2 text-xs font-bold text-slate-400">
-                            <Clock size={15} />
+                            <Clock size={15} className="text-cyan-400" />
                             Payment window
                           </p>
                           <p className="mt-1 text-[10px] text-slate-500">
@@ -562,7 +661,7 @@ export default function DepositModal({
                         </div>
 
                         <span className={`text-2xl font-black tabular-nums ${
-                          isExpired ? 'text-rose-400' : 'text-cyan-300'
+                          isExpired ? 'text-rose-400' : 'text-cyan-300 drop-shadow-[0_0_9px_rgba(34,211,238,0.3)]'
                         }`}>
                           {formatTime(remainingSeconds)}
                         </span>
@@ -573,7 +672,7 @@ export default function DepositModal({
                           This payment request has expired. Create a new request to continue.
                         </div>
                       ) : (
-                        <div className="rounded-xl border border-amber-400/10 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">
+                        <div className="rounded-xl border border-amber-400/15 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">
                           Only send USDT through BNB Smart Chain (BEP20). Check the wallet address and network carefully before sending. Crypto transfers may not be reversible.
                         </div>
                       )}
@@ -587,7 +686,7 @@ export default function DepositModal({
                             setRemainingSeconds(0);
                             setError('');
                           }}
-                          className="w-full rounded-xl bg-cyan-400 py-3 font-black text-slate-950 transition hover:bg-cyan-300"
+                          className="deposit-interactive w-full rounded-xl bg-cyan-400 py-3 font-black text-slate-950 transition hover:bg-cyan-300 hover:shadow-[0_0_22px_rgba(34,211,238,0.2)]"
                         >
                           Create New Payment Request
                         </button>
@@ -657,7 +756,7 @@ export default function DepositModal({
                 isSubmitting ||
                 (isCrypto && (!paymentRequest || isExpired))
               }
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 px-4 py-4 font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="deposit-interactive flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-green-500 px-4 py-4 font-black text-slate-950 shadow-lg shadow-emerald-950/30 transition hover:shadow-[0_0_30px_rgba(16,185,129,0.22)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>
@@ -674,8 +773,8 @@ export default function DepositModal({
           </form>
 
           {/* FOOTER NOTICE */}
-          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-slate-800 bg-[#050816]/80 p-4">
-            <ShieldCheck size={19} className="mt-0.5 shrink-0 text-emerald-400" />
+          <div className="relative mt-6 flex items-start gap-3 rounded-2xl border border-slate-800 bg-[#050816]/80 p-4 transition duration-300 hover:border-emerald-400/20 hover:shadow-[0_0_20px_rgba(16,185,129,0.04)]">
+            <ShieldCheck size={19} className="mt-0.5 shrink-0 text-emerald-400 drop-shadow-[0_0_7px_rgba(52,211,153,0.35)]" />
             <div>
               <p className="text-xs font-bold text-white">
                 Deposit verification
